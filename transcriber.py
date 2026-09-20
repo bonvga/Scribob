@@ -58,6 +58,10 @@ class Transcriber:
                     raise
             log.info("Modèle Whisper chargé")
 
+    @property
+    def is_loaded(self):
+        return self.model is not None
+
     def unload(self):
         """Release the Whisper model (and its VRAM) from memory."""
         with self._lock:

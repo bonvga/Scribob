@@ -148,6 +148,20 @@ class SettingsWindow:
         ).grid(row=row, column=1, sticky="ew")
         row += 1
 
+        def _whisper_status_text():
+            t = self.app.transcriber
+            if t.is_loaded:
+                return "🟢 Modèle chargé : %s (%s, %s)" % (
+                    t.model_name, t.device, t.compute_type
+                )
+            return "🔴 Modèle non chargé"
+
+        whisper_status = tk.StringVar(master=win, value=_whisper_status_text())
+        ttk.Label(transcription, textvariable=whisper_status, wraplength=520, foreground="#555").grid(
+            row=row, column=0, columnspan=2, sticky="w", pady=(0, 4)
+        )
+        row += 1
+
         field(transcription, row, "Langue")
         language = tk.StringVar(master=win, value=c.get("language", "fr"))
         ttk.Entry(transcription, textvariable=language, width=34).grid(row=row, column=1, sticky="ew")
@@ -201,6 +215,18 @@ class SettingsWindow:
             ),
         )
         ttk.Label(postprocess, textvariable=pp_status, wraplength=520, foreground="#555").grid(
+            row=row, column=0, columnspan=2, sticky="w"
+        )
+        row += 1
+
+        def _pp_loaded_text():
+            p = self.app.postprocessor
+            if p.is_loaded:
+                return "🟢 Modèle chargé en mémoire"
+            return "🔴 Modèle non chargé en mémoire"
+
+        pp_loaded_status = tk.StringVar(master=win, value=_pp_loaded_text())
+        ttk.Label(postprocess, textvariable=pp_loaded_status, wraplength=520, foreground="#555").grid(
             row=row, column=0, columnspan=2, sticky="w"
         )
         row += 1
@@ -306,6 +332,18 @@ class SettingsWindow:
         ttk.Button(button_frame, text="Enregistrer", command=save).pack(side="right", padx=5)
         ttk.Button(button_frame, text="Fermer", command=self._on_close).pack(side="right")
         win.protocol("WM_DELETE_WINDOW", self._on_close)
+
+        def _poll_model_status():
+            try:
+                if not win.winfo_exists():
+                    return
+            except Exception:
+                return
+            whisper_status.set(_whisper_status_text())
+            pp_loaded_status.set(_pp_loaded_text())
+            win.after(1000, _poll_model_status)
+
+        win.after(1000, _poll_model_status)
 
     @staticmethod
     def _microphones():

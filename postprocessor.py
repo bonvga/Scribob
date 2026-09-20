@@ -142,6 +142,10 @@ class PostProcessor:
                 log.exception("Impossible de charger le modèle de post-traitement: %s", exc)
                 return False
 
+    @property
+    def is_loaded(self):
+        return self._llm is not None
+
     def unload(self):
         """Release the post-processing LLM (and its VRAM) from memory, if loaded."""
         with self._lock:
