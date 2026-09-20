@@ -4,8 +4,10 @@ import winsound
 from pathlib import Path
 
 import keyboard
+import pyperclip
 
 from audio import Recorder
+from history import History
 from injector import inject_text
 from logger import log
 from overlay import Overlay
@@ -18,9 +20,13 @@ class Scribob:
     def __init__(self, config):
         self.config = config
         self.overlay = Overlay(bool(config.get("overlay", True)))
+        self.history = History()
         self.tray = Tray({
             "settings": self.open_settings,
             "quit": self.quit,
+            "get_history": self.history.all,
+            "copy": self._copy_to_clipboard,
+            "clear_history": self._clear_history,
         })
 
         self.recorder = Recorder(self.config, level_callback=self.overlay.set_level)
@@ -162,6 +168,8 @@ class Scribob:
             if text:
                 print(f"→ {text}")
                 log.info("Transcription : %s", text)
+                self.history.add(text)
+                self.tray.refresh_history()
                 inject_text(
                     text,
                     prepend_space=self.config.get("prepend_space", False),
@@ -195,6 +203,16 @@ class Scribob:
 
     def open_settings(self):
         self.settings.open()
+
+    def _copy_to_clipboard(self, text):
+        try:
+            pyperclip.copy(text)
+        except Exception as exc:
+            log.exception("Impossible de copier dans le presse-papiers: %s", exc)
+
+    def _clear_history(self):
+        self.history.clear()
+        self.tray.refresh_history()
 
     def apply_config(self, new_config):
         self.config = new_config

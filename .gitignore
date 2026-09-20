@@ -13,6 +13,9 @@ dist/
 # Logs
 *.log
 
+# Runtime data
+history.json
+
 # Editor/OS
 .vscode/
 .idea/

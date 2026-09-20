@@ -14,6 +14,10 @@ def log_path() -> Path:
     return app_dir() / "Scribob.log"
 
 
+def history_path() -> Path:
+    return app_dir() / "history.json"
+
+
 def logo_path() -> Path:
     return app_dir() / "logo.png"
 
