@@ -14,9 +14,26 @@ class SettingsWindow:
     def __init__(self, app):
         self.app = app
         self.win = None
-        self._thread = None
+        self.root = None
+        self._ready = threading.Event()
+        # A single persistent Tk root lives for the app's lifetime, on its own
+        # thread, so the tray stays responsive. Reusing one root avoids the
+        # undefined behavior of creating multiple tk.Tk() instances across
+        # threads (StringVars silently binding to the wrong interpreter).
+        self._thread = threading.Thread(target=self._thread_main, daemon=True)
+        self._thread.start()
+
+    def _thread_main(self):
+        self.root = tk.Tk()
+        self.root.withdraw()
+        self._ready.set()
+        self.root.mainloop()
 
     def open(self):
+        self._ready.wait()
+        self.root.after(0, self._show)
+
+    def _show(self):
         if self.win is not None:
             try:
                 if self.win.winfo_exists():
@@ -25,15 +42,16 @@ class SettingsWindow:
                     return
             except Exception:
                 pass
+        self._build()
 
-        # Tk belongs to a dedicated thread so the tray remains responsive.
-        self._thread = threading.Thread(target=self._run, daemon=True)
-        self._thread.start()
+    def _on_close(self):
+        self.win.destroy()
+        self.win = None
 
-    def _run(self):
+    def _build(self):
         c = dict(self.app.config)
 
-        win = tk.Tk()
+        win = tk.Toplevel(self.root)
         self.win = win
         win.title("Local Dictation — Paramètres")
         win.geometry("560x610")
@@ -51,12 +69,12 @@ class SettingsWindow:
             return row
 
         label("Raccourci global")
-        hotkey = tk.StringVar(value=c.get("hotkey", "ctrl+space"))
+        hotkey = tk.StringVar(master=win, value=c.get("hotkey", "ctrl+space"))
         ttk.Entry(frm, textvariable=hotkey, width=34).grid(row=row, column=1, sticky="ew")
         row += 1
 
         label("Mode")
-        mode = tk.StringVar(value=c.get("mode", "push_to_talk"))
+        mode = tk.StringVar(master=win, value=c.get("mode", "push_to_talk"))
         ttk.Combobox(
             frm, textvariable=mode,
             values=("push_to_talk", "toggle"),
@@ -73,7 +91,7 @@ class SettingsWindow:
                 display = names[values.index(int(current))]
             except (ValueError, IndexError):
                 pass
-        mic_var = tk.StringVar(value=display)
+        mic_var = tk.StringVar(master=win, value=display)
         ttk.Combobox(
             frm, textvariable=mic_var, values=names,
             state="readonly", width=31
@@ -81,7 +99,7 @@ class SettingsWindow:
         row += 1
 
         label("Modèle Whisper")
-        model = tk.StringVar(value=c.get("model", "large-v3-turbo"))
+        model = tk.StringVar(master=win, value=c.get("model", "large-v3-turbo"))
         ttk.Combobox(
             frm, textvariable=model,
             values=("large-v3-turbo", "large-v3", "medium", "small", "base"),
@@ -90,25 +108,25 @@ class SettingsWindow:
         row += 1
 
         label("Langue")
-        language = tk.StringVar(value=c.get("language", "fr"))
+        language = tk.StringVar(master=win, value=c.get("language", "fr"))
         ttk.Entry(frm, textvariable=language, width=34).grid(row=row, column=1, sticky="ew")
         row += 1
 
         label("Beam size")
-        beam = tk.IntVar(value=int(c.get("beam_size", 5)))
+        beam = tk.IntVar(master=win, value=int(c.get("beam_size", 5)))
         ttk.Spinbox(frm, from_=1, to=10, textvariable=beam, width=8).grid(row=row, column=1, sticky="w")
         row += 1
 
         label("Prompt initial")
-        prompt = tk.StringVar(value=c.get("initial_prompt") or "")
+        prompt = tk.StringVar(master=win, value=c.get("initial_prompt") or "")
         ttk.Entry(frm, textvariable=prompt, width=34).grid(row=row, column=1, sticky="ew")
         row += 1
 
-        prepend = tk.BooleanVar(value=bool(c.get("prepend_space", False)))
-        sound_start = tk.BooleanVar(value=bool(c.get("sound_start", True)))
-        sound_end = tk.BooleanVar(value=bool(c.get("sound_end", True)))
-        overlay = tk.BooleanVar(value=bool(c.get("overlay", True)))
-        autostart = tk.BooleanVar(value=bool(c.get("autostart", False)))
+        prepend = tk.BooleanVar(master=win, value=bool(c.get("prepend_space", False)))
+        sound_start = tk.BooleanVar(master=win, value=bool(c.get("sound_start", True)))
+        sound_end = tk.BooleanVar(master=win, value=bool(c.get("sound_end", True)))
+        overlay = tk.BooleanVar(master=win, value=bool(c.get("overlay", True)))
+        autostart = tk.BooleanVar(master=win, value=bool(c.get("autostart", False)))
 
         for text, var in (
             ("Ajouter un espace avant le texte", prepend),
@@ -179,10 +197,8 @@ class SettingsWindow:
             )
 
         ttk.Button(button_frame, text="Enregistrer", command=save).pack(side="right", padx=5)
-        ttk.Button(button_frame, text="Fermer", command=win.destroy).pack(side="right")
-        win.protocol("WM_DELETE_WINDOW", win.destroy)
-        win.mainloop()
-        self.win = None
+        ttk.Button(button_frame, text="Fermer", command=self._on_close).pack(side="right")
+        win.protocol("WM_DELETE_WINDOW", self._on_close)
 
     @staticmethod
     def _microphones():
