@@ -10,6 +10,11 @@ import sounddevice as sd
 from paths import config_path, icon_tk_path
 from postprocessor import PRESET_LABELS, PostProcessor
 
+# Same palette as the overlay's level meter, for a consistent "ready/loaded"
+# vs. "off" color language across the app.
+_STATUS_GREEN = "#4dd671"
+_STATUS_RED = "#e6553a"
+
 
 class SettingsWindow:
     def __init__(self, app):
@@ -148,19 +153,26 @@ class SettingsWindow:
         ).grid(row=row, column=1, sticky="ew")
         row += 1
 
-        def _whisper_status_text():
-            t = self.app.transcriber
-            if t.is_loaded:
-                return "🟢 Modèle chargé : %s (%s, %s)" % (
-                    t.model_name, t.device, t.compute_type
-                )
-            return "🔴 Modèle non chargé"
-
-        whisper_status = tk.StringVar(master=win, value=_whisper_status_text())
-        ttk.Label(transcription, textvariable=whisper_status, wraplength=520, foreground="#555").grid(
-            row=row, column=0, columnspan=2, sticky="w", pady=(0, 4)
+        whisper_row = ttk.Frame(transcription)
+        whisper_row.grid(row=row, column=0, columnspan=2, sticky="w", pady=(0, 4))
+        whisper_dot = ttk.Label(whisper_row, text="●", font=("Segoe UI", 10))
+        whisper_dot.pack(side="left")
+        whisper_text = tk.StringVar(master=win)
+        ttk.Label(whisper_row, textvariable=whisper_text, foreground="#555").pack(
+            side="left", padx=(6, 0)
         )
         row += 1
+
+        def _refresh_whisper_status():
+            t = self.app.transcriber
+            loaded = t.is_loaded
+            whisper_dot.configure(foreground=_STATUS_GREEN if loaded else _STATUS_RED)
+            whisper_text.set(
+                "Modèle chargé : %s (%s, %s)" % (t.model_name, t.device, t.compute_type)
+                if loaded else "Modèle non chargé"
+            )
+
+        _refresh_whisper_status()
 
         field(transcription, row, "Langue")
         language = tk.StringVar(master=win, value=c.get("language", "fr"))
@@ -219,17 +231,24 @@ class SettingsWindow:
         )
         row += 1
 
-        def _pp_loaded_text():
-            p = self.app.postprocessor
-            if p.is_loaded:
-                return "🟢 Modèle chargé en mémoire"
-            return "🔴 Modèle non chargé en mémoire"
-
-        pp_loaded_status = tk.StringVar(master=win, value=_pp_loaded_text())
-        ttk.Label(postprocess, textvariable=pp_loaded_status, wraplength=520, foreground="#555").grid(
-            row=row, column=0, columnspan=2, sticky="w"
+        pp_loaded_row = ttk.Frame(postprocess)
+        pp_loaded_row.grid(row=row, column=0, columnspan=2, sticky="w")
+        pp_dot = ttk.Label(pp_loaded_row, text="●", font=("Segoe UI", 10))
+        pp_dot.pack(side="left")
+        pp_loaded_text = tk.StringVar(master=win)
+        ttk.Label(pp_loaded_row, textvariable=pp_loaded_text, foreground="#555").pack(
+            side="left", padx=(6, 0)
         )
         row += 1
+
+        def _refresh_pp_status():
+            loaded = self.app.postprocessor.is_loaded
+            pp_dot.configure(foreground=_STATUS_GREEN if loaded else _STATUS_RED)
+            pp_loaded_text.set(
+                "Modèle chargé en mémoire" if loaded else "Modèle non chargé en mémoire"
+            )
+
+        _refresh_pp_status()
 
         pp_download_btn = ttk.Button(postprocess, text="Télécharger le modèle")
         pp_download_btn.grid(row=row, column=0, sticky="w", pady=4)
@@ -339,8 +358,8 @@ class SettingsWindow:
                     return
             except Exception:
                 return
-            whisper_status.set(_whisper_status_text())
-            pp_loaded_status.set(_pp_loaded_text())
+            _refresh_whisper_status()
+            _refresh_pp_status()
             win.after(1000, _poll_model_status)
 
         win.after(1000, _poll_model_status)
