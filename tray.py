@@ -15,14 +15,7 @@ class Tray:
             "Scribob",
             self._icon_image(),
             "Scribob",
-            menu=pystray.Menu(
-                pystray.MenuItem("🎙️ Prêt", self._noop, enabled=False),
-                pystray.Menu.SEPARATOR,
-                pystray.MenuItem("Historique", pystray.Menu(self._history_items)),
-                pystray.Menu.SEPARATOR,
-                pystray.MenuItem("Paramètres…", self._settings),
-                pystray.MenuItem("Quitter", self._quit),
-            ),
+            menu=pystray.Menu(self._menu_items),
         )
 
     @staticmethod
@@ -44,17 +37,22 @@ class Tray:
         except Exception:
             pass
 
-    def _history_items(self):
+    def _menu_items(self):
+        yield pystray.MenuItem("🎙️ Prêt", self._noop, enabled=False)
+        yield pystray.Menu.SEPARATOR
+
         entries = self.callbacks["get_history"]()
-        if not entries:
-            yield pystray.MenuItem("(vide)", None, enabled=False)
-            return
         for entry in entries:
             yield pystray.MenuItem(
                 self._format_label(entry), self._copy_handler(entry["text"])
             )
+        if entries:
+            yield pystray.Menu.SEPARATOR
+            yield pystray.MenuItem("Vider l'historique", self._clear_history)
+
         yield pystray.Menu.SEPARATOR
-        yield pystray.MenuItem("Vider l'historique", self._clear_history)
+        yield pystray.MenuItem("Paramètres…", self._settings)
+        yield pystray.MenuItem("Quitter", self._quit)
 
     @staticmethod
     def _format_label(entry):

@@ -5,7 +5,7 @@ from datetime import datetime
 from logger import log
 from paths import history_path
 
-MAX_ITEMS = 5
+MAX_ITEMS = 10
 
 
 class History:
