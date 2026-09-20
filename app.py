@@ -28,6 +28,8 @@ class Scribob:
             "get_history": self.history.all,
             "copy": self._copy_to_clipboard,
             "clear_history": self._clear_history,
+            "is_enabled": lambda: self._enabled,
+            "toggle_enabled": self.toggle_enabled,
         })
 
         self.recorder = Recorder(self.config, level_callback=self.overlay.set_level)
@@ -40,6 +42,7 @@ class Scribob:
         self._stopping = False
         self._record_started = 0.0
         self._held_keys = set()
+        self._enabled = True
 
         self._hotkey = str(config.get("hotkey", "ctrl+space")).strip().lower()
         self._mode = config.get("mode", "push_to_talk")
@@ -67,6 +70,9 @@ class Scribob:
 
     def _keyboard_event(self, event):
         try:
+            if not self._enabled:
+                return
+
             was_down = event.name in self._held_keys
             if event.event_type == "down":
                 # Ignore OS key-repeat events as a second physical press.
@@ -107,7 +113,7 @@ class Scribob:
 
     def _start_recording(self):
         with self._lock:
-            if self._recording or self._stopping:
+            if not self._enabled or self._recording or self._stopping:
                 return
             self._recording = True
             self._record_started = time.monotonic()
@@ -180,7 +186,7 @@ class Scribob:
                     text = processed
 
                 self.history.add(text)
-                self.tray.refresh_history()
+                self.tray.refresh_menu()
                 inject_text(
                     text,
                     prepend_space=self.config.get("prepend_space", False),
@@ -223,7 +229,53 @@ class Scribob:
 
     def _clear_history(self):
         self.history.clear()
-        self.tray.refresh_history()
+        self.tray.refresh_menu()
+
+    def toggle_enabled(self):
+        if self._enabled:
+            self._disable()
+        else:
+            self._enable()
+
+    def _disable(self):
+        with self._lock:
+            recording = self._recording
+        if recording:
+            self._stop_recording()
+
+        self._enabled = False
+        self.tray.set_title("Désactivé")
+        self.overlay.hide()
+        self.tray.refresh_menu()
+        log.info("Application désactivée")
+
+        def worker():
+            # Wait for any in-flight transcription/post-processing to finish
+            # before freeing the models out from under it.
+            while True:
+                with self._lock:
+                    if not self._stopping:
+                        break
+                time.sleep(0.2)
+            self.transcriber.unload()
+            self.postprocessor.unload()
+
+        threading.Thread(target=worker, daemon=True, name="Unload").start()
+
+    def _enable(self):
+        self._enabled = True
+        self.tray.set_title("Chargement…")
+        self.tray.refresh_menu()
+        log.info("Application réactivée; rechargement des modèles")
+
+        def worker():
+            try:
+                self.transcriber.load()
+            except Exception as exc:
+                log.exception("Impossible de recharger Whisper: %s", exc)
+            self._status("PRÊT")
+
+        threading.Thread(target=worker, daemon=True, name="Reload").start()
 
     def apply_config(self, new_config):
         self.config = new_config

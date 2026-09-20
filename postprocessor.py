@@ -1,3 +1,4 @@
+import gc
 import os
 import threading
 import urllib.request
@@ -140,6 +141,15 @@ class PostProcessor:
                 self._load_error = str(exc)
                 log.exception("Impossible de charger le modèle de post-traitement: %s", exc)
                 return False
+
+    def unload(self):
+        """Release the post-processing LLM (and its VRAM) from memory, if loaded."""
+        with self._lock:
+            if self._llm is None:
+                return
+            self._llm = None
+            gc.collect()
+            log.info("Modèle de post-traitement déchargé")
 
     def process(self, text, preset_key=None):
         """Return the post-processed text, or the original text on any failure."""

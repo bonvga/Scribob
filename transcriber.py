@@ -1,9 +1,12 @@
+import gc
 import tempfile
+import threading
 from pathlib import Path
 
 import soundfile as sf
 
 from cuda_runtime import setup_cuda_dlls
+from logger import log
 from paths import models_dir
 
 setup_cuda_dlls()
@@ -17,35 +20,57 @@ class Transcriber:
         self.device = config.get("device", "cuda")
         self.compute_type = config.get("compute_type", "float16")
         self.beam_size = int(config.get("beam_size", 5))
-        download_root = str(models_dir())
+        self._lock = threading.Lock()
+        self.model = None
+        self.load()
 
-        print(
-            f"Chargement de Whisper: "
-            f"{self.model_name} / {self.device} / {self.compute_type}"
-        )
+    def load(self):
+        """Load the Whisper model if it isn't already in memory. Blocking."""
+        with self._lock:
+            if self.model is not None:
+                return
+            download_root = str(models_dir())
 
-        try:
-            self.model = WhisperModel(
-                self.model_name,
-                device=self.device,
-                compute_type=self.compute_type,
-                download_root=download_root,
+            print(
+                f"Chargement de Whisper: "
+                f"{self.model_name} / {self.device} / {self.compute_type}"
             )
-        except Exception:
-            if self.device == "cuda":
-                print("CUDA indisponible. Repli automatique sur CPU.")
-                self.device = "cpu"
-                self.compute_type = "int8"
+
+            try:
                 self.model = WhisperModel(
                     self.model_name,
-                    device="cpu",
-                    compute_type="int8",
+                    device=self.device,
+                    compute_type=self.compute_type,
                     download_root=download_root,
                 )
-            else:
-                raise
+            except Exception:
+                if self.device == "cuda":
+                    print("CUDA indisponible. Repli automatique sur CPU.")
+                    self.device = "cpu"
+                    self.compute_type = "int8"
+                    self.model = WhisperModel(
+                        self.model_name,
+                        device="cpu",
+                        compute_type="int8",
+                        download_root=download_root,
+                    )
+                else:
+                    raise
+            log.info("Modèle Whisper chargé")
+
+    def unload(self):
+        """Release the Whisper model (and its VRAM) from memory."""
+        with self._lock:
+            if self.model is None:
+                return
+            self.model = None
+            gc.collect()
+            log.info("Modèle Whisper déchargé")
 
     def transcribe(self, audio, language="fr", initial_prompt=None):
+        if self.model is None:
+            self.load()
+
         path = Path(tempfile.mkstemp(suffix=".wav")[1])
         try:
             sf.write(str(path), audio, 16000, subtype="PCM_16")
