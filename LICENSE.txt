@@ -1,0 +1,2 @@
+This project is provided as-is for personal use.
+Third-party packages retain their respective licenses.

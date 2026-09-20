@@ -1,0 +1,14 @@
+import sys
+from pathlib import Path
+
+
+def app_dir() -> Path:
+    return Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+
+
+def config_path() -> Path:
+    return app_dir() / "config.json"
+
+
+def log_path() -> Path:
+    return app_dir() / "LocalDictation.log"

@@ -1,0 +1,19 @@
+{
+  "language": "fr",
+  "model": "large-v3-turbo",
+  "device": "cuda",
+  "compute_type": "float16",
+  "microphone": null,
+  "sample_rate": 16000,
+  "blocksize": 1024,
+  "max_recording_seconds": 180,
+  "hotkey": "ctrl+space",
+  "mode": "push_to_talk",
+  "prepend_space": false,
+  "beam_size": 5,
+  "initial_prompt": null,
+  "sound_start": true,
+  "sound_end": true,
+  "autostart": false,
+  "overlay": true
+}

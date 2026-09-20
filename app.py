@@ -1,0 +1,218 @@
+import threading
+import time
+import winsound
+from pathlib import Path
+
+import keyboard
+
+from audio import Recorder
+from injector import inject_text
+from logger import log
+from overlay import Overlay
+from settings import SettingsWindow
+from tray import Tray
+from transcriber import Transcriber
+
+
+class LocalDictation:
+    def __init__(self, config):
+        self.config = config
+        self.overlay = Overlay(bool(config.get("overlay", True)))
+        self.tray = Tray({
+            "settings": self.open_settings,
+            "quit": self.quit,
+        })
+
+        self.recorder = Recorder(self.config)
+        self.transcriber = Transcriber(self.config)
+        self.settings = SettingsWindow(self)
+
+        self._lock = threading.Lock()
+        self._recording = False
+        self._stopping = False
+        self._record_started = 0.0
+        self._held_keys = set()
+
+        self._hotkey = str(config.get("hotkey", "ctrl+space")).strip().lower()
+        self._mode = config.get("mode", "push_to_talk")
+        self._parts = self._parse_hotkey(self._hotkey)
+        self._max_seconds = float(config.get("max_recording_seconds", 180))
+        self._stop_event = threading.Event()
+
+    @staticmethod
+    def _parse_hotkey(value):
+        return [x.strip() for x in value.replace("-", "+").split("+") if x.strip()]
+
+    def run(self):
+        log.info("Application démarrée | hotkey=%s | mode=%s", self._hotkey, self._mode)
+        print("Local Dictation — prêt.")
+        print(f"Raccourci : {self._hotkey}")
+        print(f"Mode      : {self._mode}")
+
+        self.overlay.show("PRÊT")
+        time.sleep(0.2)
+        self.overlay.hide()
+
+        keyboard.hook(self._keyboard_event, suppress=False)
+
+        try:
+            self.tray.run()
+        finally:
+            keyboard.unhook_all()
+            self.overlay.destroy()
+
+    def _keyboard_event(self, event):
+        try:
+            was_down = event.name in self._held_keys
+            if event.event_type == "down":
+                # Ignore OS key-repeat events as a second physical press.
+                if was_down and self._mode == "toggle":
+                    return
+                self._held_keys.add(event.name)
+            elif event.event_type == "up":
+                # For release logic, process before removal.
+                pass
+
+            if not self._parts or event.name not in self._parts:
+                if event.event_type == "up":
+                    self._held_keys.discard(event.name)
+                return
+
+            if self._mode == "toggle":
+                if event.event_type == "down" and self._hotkey_is_down(event.name):
+                    if self._recording:
+                        self._stop_recording()
+                    else:
+                        self._start_recording()
+            else:
+                if event.event_type == "down" and self._hotkey_is_down(event.name):
+                    self._start_recording()
+                elif event.event_type == "up" and self._recording:
+                    self._stop_recording()
+
+            if event.event_type == "up":
+                self._held_keys.discard(event.name)
+
+            self._enforce_timeout()
+        except Exception as exc:
+            log.exception("Erreur dans le hook clavier: %s", exc)
+            print(f"Erreur clavier : {exc}")
+
+    def _hotkey_is_down(self, changed_key):
+        return all(p == changed_key or p in self._held_keys for p in self._parts)
+
+    def _start_recording(self):
+        with self._lock:
+            if self._recording or self._stopping:
+                return
+            self._recording = True
+            self._record_started = time.monotonic()
+
+        try:
+            self.recorder.start()
+            self._status("🎙️ ÉCOUTE")
+            if self.config.get("sound_start", True):
+                try:
+                    winsound.Beep(880, 70)
+                except Exception:
+                    pass
+            log.info("Capture audio démarrée")
+        except Exception as exc:
+            log.exception("Impossible de démarrer le micro: %s", exc)
+            print(f"Erreur audio : {exc}")
+            with self._lock:
+                self._recording = False
+            self._status("ERREUR")
+
+    def _stop_recording(self):
+        with self._lock:
+            if not self._recording or self._stopping:
+                return
+            self._stopping = True
+            self._recording = False
+
+        try:
+            audio = self.recorder.stop()
+            if self.config.get("sound_end", True):
+                try:
+                    winsound.Beep(660, 60)
+                except Exception:
+                    pass
+            self._status("⚙️ TRANSCRIPTION")
+            threading.Thread(
+                target=self._transcribe_worker,
+                args=(audio,),
+                daemon=True,
+                name="Transcription",
+            ).start()
+        except Exception as exc:
+            log.exception("Erreur arrêt audio: %s", exc)
+            with self._lock:
+                self._stopping = False
+            self._status("ERREUR")
+
+    def _transcribe_worker(self, audio):
+        try:
+            if audio is None or len(audio) < 1600:
+                log.info("Audio trop court")
+                return
+
+            text = self.transcriber.transcribe(
+                audio,
+                language=self.config.get("language", "fr"),
+                initial_prompt=self.config.get("initial_prompt"),
+            )
+
+            if text:
+                print(f"→ {text}")
+                log.info("Transcription : %s", text)
+                inject_text(
+                    text,
+                    prepend_space=self.config.get("prepend_space", False),
+                )
+            else:
+                log.info("Aucun texte détecté")
+        except Exception as exc:
+            log.exception("Erreur transcription: %s", exc)
+            print(f"Erreur transcription : {exc}")
+            self._status("ERREUR")
+            time.sleep(1)
+        finally:
+            with self._lock:
+                self._stopping = False
+            self._status("PRÊT")
+
+    def _enforce_timeout(self):
+        with self._lock:
+            active = self._recording
+            started = self._record_started
+        if active and time.monotonic() - started > self._max_seconds:
+            log.warning("Durée maximale atteinte")
+            self._stop_recording()
+
+    def _status(self, text):
+        self.tray.set_title(text)
+        if text == "PRÊT":
+            self.overlay.hide()
+        else:
+            self.overlay.show(text)
+
+    def open_settings(self):
+        self.settings.open()
+
+    def apply_config(self, new_config):
+        self.config = new_config
+        self._mode = new_config.get("mode", "push_to_talk")
+        self.overlay.enabled = bool(new_config.get("overlay", True))
+        log.info("Configuration enregistrée; redémarrage recommandé")
+
+    def quit(self):
+        try:
+            with self._lock:
+                active = self._recording
+                self._recording = False
+            if active:
+                self.recorder.stop()
+        finally:
+            self.overlay.destroy()
+            log.info("Application arrêtée")

@@ -1,0 +1,62 @@
+import threading
+import numpy as np
+import sounddevice as sd
+
+
+class Recorder:
+    def __init__(self, config):
+        self.sample_rate = int(config.get("sample_rate", 16000))
+        self.blocksize = int(config.get("blocksize", 1024))
+        self.microphone = config.get("microphone")
+        self.max_seconds = float(config.get("max_recording_seconds", 180))
+        self._lock = threading.Lock()
+        self._stream = None
+        self._chunks = []
+
+    def start(self):
+        with self._lock:
+            if self._stream is not None:
+                return
+            self._chunks = []
+            device = None if self.microphone in (None, "", "default") else int(self.microphone)
+            self._stream = sd.InputStream(
+                samplerate=self.sample_rate,
+                channels=1,
+                dtype="float32",
+                blocksize=self.blocksize,
+                device=device,
+                callback=self._callback,
+            )
+            self._stream.start()
+
+    def _callback(self, indata, frames, callback_time, status):
+        if status:
+            print(f"Audio: {status}")
+        with self._lock:
+            if self._stream is not None:
+                self._chunks.append(indata[:, 0].copy())
+
+    def stop(self):
+        with self._lock:
+            stream = self._stream
+            self._stream = None
+            chunks = self._chunks
+            self._chunks = []
+
+        if stream is not None:
+            try:
+                stream.stop()
+                stream.close()
+            except Exception:
+                pass
+
+        if not chunks:
+            return None
+
+        audio = np.concatenate(chunks).astype(np.float32)
+
+        # Safety limit; normally the max duration is also enforced in app logic.
+        max_samples = int(self.max_seconds * self.sample_rate)
+        if len(audio) > max_samples:
+            audio = audio[:max_samples]
+        return audio
