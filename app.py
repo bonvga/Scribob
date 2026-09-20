@@ -185,6 +185,12 @@ class Scribob:
                         print(f"⇒ {processed}")
                     text = processed
 
+                if self.config.get("sound_ready", True):
+                    try:
+                        winsound.Beep(1040, 70)
+                    except Exception:
+                        pass
+
                 self.history.add(text)
                 self.tray.refresh_menu()
                 inject_text(

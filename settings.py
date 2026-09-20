@@ -288,6 +288,7 @@ class SettingsWindow:
         prepend = tk.BooleanVar(master=win, value=bool(c.get("prepend_space", False)))
         sound_start = tk.BooleanVar(master=win, value=bool(c.get("sound_start", True)))
         sound_end = tk.BooleanVar(master=win, value=bool(c.get("sound_end", True)))
+        sound_ready = tk.BooleanVar(master=win, value=bool(c.get("sound_ready", True)))
         overlay = tk.BooleanVar(master=win, value=bool(c.get("overlay", True)))
         autostart = tk.BooleanVar(master=win, value=bool(c.get("autostart", False)))
 
@@ -295,6 +296,7 @@ class SettingsWindow:
             ("Ajouter un espace avant le texte", prepend),
             ("Son au début", sound_start),
             ("Son à la fin", sound_end),
+            ("Son quand le texte est prêt", sound_ready),
             ("Afficher l'overlay", overlay),
             ("Démarrer avec Windows", autostart),
         ):
@@ -327,6 +329,7 @@ class SettingsWindow:
                 "prepend_space": prepend.get(),
                 "sound_start": sound_start.get(),
                 "sound_end": sound_end.get(),
+                "sound_ready": sound_ready.get(),
                 "overlay": overlay.get(),
                 "autostart": autostart.get(),
                 "postprocess_enabled": pp_enabled.get(),

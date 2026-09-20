@@ -14,6 +14,7 @@
   "initial_prompt": null,
   "sound_start": true,
   "sound_end": true,
+  "sound_ready": true,
   "autostart": false,
   "overlay": true,
   "postprocess_enabled": false,
