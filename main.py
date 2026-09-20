@@ -24,6 +24,13 @@ def single_instance():
     return True
 
 
+def release_instance_lock():
+    global _MUTEX
+    if _MUTEX:
+        ctypes.windll.kernel32.CloseHandle(_MUTEX)
+        _MUTEX = None
+
+
 def load_config():
     path = config_path()
     if not path.exists():
@@ -49,3 +56,5 @@ if __name__ == "__main__":
         print(f"ERREUR : {exc}")
         print(f"Journal : {Path(__file__).resolve().parent / 'LocalDictation.log'}")
         raise
+    finally:
+        release_instance_lock()

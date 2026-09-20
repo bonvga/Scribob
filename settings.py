@@ -33,6 +33,12 @@ class SettingsWindow:
         self._ready.wait()
         self.root.after(0, self._show)
 
+    def shutdown(self):
+        self._ready.wait(timeout=1)
+        if self.root is not None:
+            self.root.after(0, self.root.quit)
+        self._thread.join(timeout=2)
+
     def _show(self):
         if self.win is not None:
             try:

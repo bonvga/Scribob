@@ -215,4 +215,5 @@ class LocalDictation:
                 self.recorder.stop()
         finally:
             self.overlay.destroy()
+            self.settings.shutdown()
             log.info("Application arrêtée")
