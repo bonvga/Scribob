@@ -22,6 +22,10 @@ def logo_path() -> Path:
     return app_dir() / "logo.png"
 
 
+def version_path() -> Path:
+    return app_dir() / "VERSION"
+
+
 def icon_tk_path() -> Path:
     return app_dir() / "icon_tk.ico"
 

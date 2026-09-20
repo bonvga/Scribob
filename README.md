@@ -30,6 +30,13 @@ py -3.12 -m venv .venv
 
 Pas besoin d'activer le venv si PowerShell bloque `Activate.ps1`.
 
+Activer le hook Git qui incrémente automatiquement le numéro de version
+(fichier `VERSION`) à chaque commit :
+
+```powershell
+git config core.hooksPath githooks
+```
+
 ### CUDA sous Windows
 
 Les derniers CTranslate2/faster-whisper attendent CUDA 12 + cuDNN 9 pour le GPU.

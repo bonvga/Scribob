@@ -9,6 +9,7 @@ __pycache__/
 # Build artifacts
 build/
 dist/
+version_generated.py
 
 # Downloaded local LLM models (large binaries)
 models/

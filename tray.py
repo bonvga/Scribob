@@ -6,6 +6,7 @@ import pystray
 from PIL import Image
 
 from paths import logo_path
+from version import get_version
 
 MAX_PREVIEW_LENGTH = 40
 
@@ -55,18 +56,19 @@ def _icon_class():
 class Tray:
     def __init__(self, callbacks):
         self.callbacks = callbacks
+        self._label = f"Scribob v{get_version()}"
         try:
             self.icon = _icon_class()(
                 "Scribob",
                 self._icon_image(),
-                "Scribob",
+                self._label,
                 menu=pystray.Menu(self._menu_items),
             )
         except Exception:
             self.icon = pystray.Icon(
                 "Scribob",
                 self._icon_image(),
-                "Scribob",
+                self._label,
                 menu=pystray.Menu(self._menu_items),
             )
 
@@ -79,7 +81,7 @@ class Tray:
 
     def set_title(self, status):
         try:
-            self.icon.title = f"Scribob — {status}"
+            self.icon.title = f"{self._label} — {status}"
         except Exception:
             pass
 
@@ -90,6 +92,9 @@ class Tray:
             pass
 
     def _menu_items(self):
+        yield pystray.MenuItem(self._label, self._noop, enabled=False)
+        yield pystray.Menu.SEPARATOR
+
         enabled = self.callbacks["is_enabled"]()
         status = "🎙️ Prêt" if enabled else "⏸️ Désactivé"
         yield pystray.MenuItem(status, self._noop, enabled=False)

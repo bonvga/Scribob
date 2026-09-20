@@ -50,6 +50,11 @@ Remove-Item -Recurse -Force build -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force dist -ErrorAction SilentlyContinue
 Remove-Item -Force Scribob.spec -ErrorAction SilentlyContinue
 
+# Bake the version number into a Python module so PyInstaller compiles it
+# into the app instead of shipping it as a loose, editable VERSION file.
+$version = (Get-Content VERSION -Raw).Trim()
+Set-Content -Path version_generated.py -Value "VERSION = `"$version`"" -Encoding utf8
+
 # IMPORTANT:
 # --onedir keeps the executable small and puts supporting files/DLLs beside it.
 # This avoids embedding ~1.4 GB of CUDA libraries inside the EXE.
@@ -72,6 +77,8 @@ Remove-Item -Force Scribob.spec -ErrorAction SilentlyContinue
   --collect-all nvidia.cuda_nvrtc `
   --collect-all llama_cpp `
   main.py
+
+Remove-Item -Force version_generated.py -ErrorAction SilentlyContinue
 
 Copy-Item -Force config.json dist\Scribob\config.json
 Copy-Item -Force logo.png dist\Scribob\logo.png

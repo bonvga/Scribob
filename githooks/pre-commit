@@ -1,0 +1,24 @@
+#!/bin/sh
+# Bumps the VERSION file (MAJOR.MINOR) on every commit so the app can
+# display a build number in the systray.
+# Enable with: git config core.hooksPath githooks
+
+repo_root=$(git rev-parse --show-toplevel) || exit 1
+version_file="$repo_root/VERSION"
+
+current=$(cat "$version_file" 2>/dev/null)
+case "$current" in
+    *.*)
+        major=${current%%.*}
+        minor=${current#*.}
+        ;;
+    *)
+        major=1
+        minor=0
+        ;;
+esac
+case "$major" in ''|*[!0-9]*) major=1 ;; esac
+case "$minor" in ''|*[!0-9]*) minor=0 ;; esac
+
+echo "$major.$((minor + 1))" > "$version_file"
+git add "$version_file"
