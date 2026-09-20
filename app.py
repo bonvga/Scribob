@@ -23,7 +23,7 @@ class LocalDictation:
             "quit": self.quit,
         })
 
-        self.recorder = Recorder(self.config)
+        self.recorder = Recorder(self.config, level_callback=self.overlay.set_level)
         self.transcriber = Transcriber(self.config)
         self.settings = SettingsWindow(self)
 

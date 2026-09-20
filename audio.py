@@ -1,14 +1,20 @@
+import math
 import threading
 import numpy as np
 import sounddevice as sd
 
+# Level meter calibration: RMS quieter than -60 dBFS reads as silence (0.0),
+# 0 dBFS (full scale) reads as full (1.0).
+_LEVEL_FLOOR_DB = -60.0
+
 
 class Recorder:
-    def __init__(self, config):
+    def __init__(self, config, level_callback=None):
         self.sample_rate = int(config.get("sample_rate", 16000))
         self.blocksize = int(config.get("blocksize", 1024))
         self.microphone = config.get("microphone")
         self.max_seconds = float(config.get("max_recording_seconds", 180))
+        self.level_callback = level_callback
         self._lock = threading.Lock()
         self._stream = None
         self._chunks = []
@@ -32,9 +38,22 @@ class Recorder:
     def _callback(self, indata, frames, callback_time, status):
         if status:
             print(f"Audio: {status}")
+        samples = indata[:, 0]
         with self._lock:
             if self._stream is not None:
-                self._chunks.append(indata[:, 0].copy())
+                self._chunks.append(samples.copy())
+
+        if self.level_callback is not None:
+            try:
+                self.level_callback(self._level(samples))
+            except Exception:
+                pass
+
+    @staticmethod
+    def _level(samples):
+        rms = float(np.sqrt(np.mean(np.square(samples)))) if samples.size else 0.0
+        db = 20 * math.log10(max(rms, 1e-6))
+        return max(0.0, min(1.0, (db - _LEVEL_FLOOR_DB) / -_LEVEL_FLOOR_DB))
 
     def stop(self):
         with self._lock:
