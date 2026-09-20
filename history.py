@@ -34,14 +34,17 @@ class History:
         except Exception as exc:
             log.warning("Impossible d'enregistrer l'historique: %s", exc)
 
-    def add(self, text):
+    def add(self, text, raw_text=None):
         text = text.strip()
         if not text:
             return
+        raw_text = raw_text.strip() if raw_text else None
         entry = {
             "timestamp": datetime.now().isoformat(timespec="seconds"),
             "text": text,
         }
+        if raw_text and raw_text != text:
+            entry["raw_text"] = raw_text
         with self._lock:
             self._items.insert(0, entry)
             del self._items[MAX_ITEMS:]

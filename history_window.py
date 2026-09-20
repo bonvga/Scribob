@@ -122,7 +122,13 @@ class HistoryWindow:
         tree.bind("<<TreeviewSelect>>", self._on_select)
         self._tree = tree
 
-        ttk.Label(left, text="Texte complet").pack(anchor="w", pady=(8, 0))
+        ttk.Label(left, text="Avant post-traitement").pack(anchor="w", pady=(8, 0))
+        before_detail = tk.Text(left, height=4, wrap="word")
+        before_detail.pack(fill="both", pady=(4, 6))
+        before_detail.configure(state="disabled")
+        self._before_detail = before_detail
+
+        ttk.Label(left, text="Texte complet (après post-traitement)").pack(anchor="w", pady=(4, 0))
         detail = tk.Text(left, height=8, wrap="word")
         detail.pack(fill="both", pady=(4, 6))
         detail.configure(state="disabled")
@@ -165,11 +171,12 @@ class HistoryWindow:
         if restored_iid is not None:
             tree.selection_set(restored_iid)
             tree.see(restored_iid)
-            self._selected_text = self._entries[int(restored_iid)]["text"]
-            self._set_detail(self._selected_text)
+            entry = self._entries[int(restored_iid)]
+            self._selected_text = entry["text"]
+            self._set_detail(entry)
         else:
             self._selected_text = None
-            self._set_detail("")
+            self._set_detail(None)
 
     @staticmethod
     def _format_time(entry):
@@ -182,13 +189,25 @@ class HistoryWindow:
         selection = self._tree.selection()
         if not selection:
             self._selected_text = None
-            self._set_detail("")
+            self._set_detail(None)
             return
         entry = self._entries[int(selection[0])]
         self._selected_text = entry["text"]
-        self._set_detail(entry["text"])
+        self._set_detail(entry)
 
-    def _set_detail(self, text):
+    def _set_detail(self, entry):
+        text = entry["text"] if entry else ""
+        raw_text = entry.get("raw_text") if entry else None
+        if entry is None:
+            before_text = ""
+        else:
+            before_text = raw_text if raw_text else "(identique au texte après post-traitement)"
+
+        self._before_detail.configure(state="normal")
+        self._before_detail.delete("1.0", "end")
+        self._before_detail.insert("1.0", before_text)
+        self._before_detail.configure(state="disabled")
+
         self._detail.configure(state="normal")
         self._detail.delete("1.0", "end")
         self._detail.insert("1.0", text)

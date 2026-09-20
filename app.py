@@ -181,6 +181,7 @@ class Scribob:
             if text:
                 print(f"→ {text}")
                 log.info("Transcription : %s", text)
+                raw_text = text
 
                 if self.config.get("postprocess_enabled"):
                     self._status("🧠 POST-TRAITEMENT")
@@ -196,7 +197,7 @@ class Scribob:
                     except Exception:
                         pass
 
-                self.history.add(text)
+                self.history.add(text, raw_text=raw_text)
                 self.tray.refresh_menu()
                 self.history_window.refresh()
                 inject_text(
