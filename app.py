@@ -8,6 +8,7 @@ import pyperclip
 
 from audio import Recorder
 from history import History
+from history_window import HistoryWindow
 from injector import inject_text
 from logger import log
 from overlay import Overlay
@@ -15,6 +16,7 @@ from postprocessor import PostProcessor
 from settings import SettingsWindow
 from tray import Tray
 from transcriber import Transcriber
+from ui import TkRoot
 
 
 class Scribob:
@@ -24,6 +26,7 @@ class Scribob:
         self.history = History()
         self.tray = Tray({
             "settings": self.open_settings,
+            "open_history": self.open_history,
             "quit": self.quit,
             "get_history": self.history.all,
             "copy": self._copy_to_clipboard,
@@ -35,7 +38,9 @@ class Scribob:
         self.recorder = Recorder(self.config, level_callback=self.overlay.set_level)
         self.transcriber = Transcriber(self.config)
         self.postprocessor = PostProcessor(self.config)
-        self.settings = SettingsWindow(self)
+        self.tkroot = TkRoot()
+        self.settings = SettingsWindow(self, self.tkroot)
+        self.history_window = HistoryWindow(self, self.tkroot)
 
         self._lock = threading.Lock()
         self._recording = False
@@ -227,6 +232,9 @@ class Scribob:
     def open_settings(self):
         self.settings.open()
 
+    def open_history(self):
+        self.history_window.open()
+
     def _copy_to_clipboard(self, text):
         try:
             pyperclip.copy(text)
@@ -299,5 +307,5 @@ class Scribob:
                 self.recorder.stop()
         finally:
             self.overlay.destroy()
-            self.settings.shutdown()
+            self.tkroot.shutdown()
             log.info("Application arrêtée")

@@ -1,5 +1,3 @@
-import ctypes
-from ctypes import wintypes
 from datetime import datetime
 
 import pystray
@@ -11,44 +9,18 @@ from version import get_version
 MAX_PREVIEW_LENGTH = 40
 
 
-def _icon_class():
-    """pystray.Icon, patched so a left click opens the context menu too.
+def _icon_class(on_left_click):
+    """pystray.Icon, patched so a left click opens our history window.
 
-    By default pystray (on Windows) only pops the menu on right click; a
-    left click merely activates a "default" menu item, and since none of
-    ours is marked default, it would otherwise do nothing. Falls back to
-    the stock class if pystray's private win32 helpers ever change shape.
+    By default pystray only pops the context menu on right click; a left
+    click merely activates a "default" menu item, and since none of ours is
+    marked default, it would otherwise do nothing. Right click keeps popping
+    the context menu as pystray handles it natively.
     """
-    try:
-        from pystray._util import win32
-    except ImportError:
-        return pystray.Icon
 
     class LeftClickIcon(pystray.Icon):
-        def _on_notify(self, wparam, lparam):
-            if lparam not in (win32.WM_LBUTTONUP, win32.WM_RBUTTONUP):
-                return
-            if not self._menu_handle:
-                return
-
-            # TrackPopupMenuEx does not behave unless our systray window is
-            # the foreground window.
-            win32.SetForegroundWindow(self._hwnd)
-
-            point = wintypes.POINT()
-            win32.GetCursorPos(ctypes.byref(point))
-
-            hmenu, descriptors = self._menu_handle
-            index = win32.TrackPopupMenuEx(
-                hmenu,
-                win32.TPM_RIGHTALIGN | win32.TPM_BOTTOMALIGN
-                | win32.TPM_RETURNCMD,
-                point.x,
-                point.y,
-                self._menu_hwnd,
-                None)
-            if index > 0:
-                descriptors[index - 1](self)
+        def __call__(self):
+            on_left_click()
 
     return LeftClickIcon
 
@@ -58,7 +30,7 @@ class Tray:
         self.callbacks = callbacks
         self._label = f"Scribob v{get_version()}"
         try:
-            self.icon = _icon_class()(
+            self.icon = _icon_class(self.callbacks["open_history"])(
                 "Scribob",
                 self._icon_image(),
                 self._label,

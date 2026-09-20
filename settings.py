@@ -17,37 +17,13 @@ _STATUS_RED = "#e6553a"
 
 
 class SettingsWindow:
-    def __init__(self, app):
+    def __init__(self, app, tkroot):
         self.app = app
+        self.tkroot = tkroot
         self.win = None
-        self.root = None
-        self._ready = threading.Event()
-        # A single persistent Tk root lives for the app's lifetime, on its own
-        # thread, so the tray stays responsive. Reusing one root avoids the
-        # undefined behavior of creating multiple tk.Tk() instances across
-        # threads (StringVars silently binding to the wrong interpreter).
-        self._thread = threading.Thread(target=self._thread_main, daemon=True)
-        self._thread.start()
-
-    def _thread_main(self):
-        self.root = tk.Tk()
-        self.root.withdraw()
-        try:
-            self.root.iconbitmap(str(icon_tk_path()))
-        except Exception:
-            pass
-        self._ready.set()
-        self.root.mainloop()
 
     def open(self):
-        self._ready.wait()
-        self.root.after(0, self._show)
-
-    def shutdown(self):
-        self._ready.wait(timeout=1)
-        if self.root is not None:
-            self.root.after(0, self.root.quit)
-        self._thread.join(timeout=2)
+        self.tkroot.run(self._show)
 
     def _show(self):
         if self.win is not None:
@@ -67,7 +43,7 @@ class SettingsWindow:
     def _build(self):
         c = dict(self.app.config)
 
-        win = tk.Toplevel(self.root)
+        win = tk.Toplevel(self.tkroot.root)
         self.win = win
         win.title("Scribob — Paramètres")
         win.geometry("600x900")

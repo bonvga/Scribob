@@ -155,18 +155,26 @@ class PostProcessor:
             gc.collect()
             log.info("Modèle de post-traitement déchargé")
 
-    def process(self, text, preset_key=None):
-        """Return the post-processed text, or the original text on any failure."""
+    def process(self, text, preset_key=None, custom_instruction=None):
+        """Return the post-processed text, or the original text on any failure.
+
+        If `custom_instruction` is given, it is used as a free-form
+        instruction instead of a preset (still wrapped in the same
+        anti-prompt-injection guardrail).
+        """
         if not text:
             return text
         if not self._ensure_loaded():
             log.warning("Post-traitement ignoré : %s", self._load_error)
             return text
 
-        presets = dict(DEFAULT_PRESETS)
-        presets.update(self.config.get("postprocess_presets") or {})
-        key = preset_key or self.config.get("postprocess_preset", "resume")
-        system_prompt = presets.get(key, DEFAULT_PRESETS["resume"])
+        if custom_instruction:
+            system_prompt = _GUARDRAIL + custom_instruction
+        else:
+            presets = dict(DEFAULT_PRESETS)
+            presets.update(self.config.get("postprocess_presets") or {})
+            key = preset_key or self.config.get("postprocess_preset", "resume")
+            system_prompt = presets.get(key, DEFAULT_PRESETS["resume"])
 
         try:
             user_content = f"<TRANSCRIPTION>\n{text}\n</TRANSCRIPTION>" + _REMINDER
