@@ -12,3 +12,7 @@ def config_path() -> Path:
 
 def log_path() -> Path:
     return app_dir() / "Scribob.log"
+
+
+def logo_path() -> Path:
+    return app_dir() / "logo.png"

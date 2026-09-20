@@ -23,6 +23,7 @@ Remove-Item -Force Scribob.spec -ErrorAction SilentlyContinue
   --onedir `
   --windowed `
   --name Scribob `
+  --icon icon.ico `
   --runtime-hook runtime_hook_cuda.py `
   --collect-all faster_whisper `
   --collect-all ctranslate2 `
@@ -36,6 +37,7 @@ Remove-Item -Force Scribob.spec -ErrorAction SilentlyContinue
   main.py
 
 Copy-Item -Force config.json dist\Scribob\config.json
+Copy-Item -Force logo.png dist\Scribob\logo.png
 
 Write-Host ""
 Write-Host "============================================="

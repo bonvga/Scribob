@@ -1,5 +1,7 @@
 import pystray
-from PIL import Image, ImageDraw
+from PIL import Image
+
+from paths import logo_path
 
 
 class Tray:
@@ -19,12 +21,7 @@ class Tray:
 
     @staticmethod
     def _icon_image():
-        im = Image.new("RGBA", (64, 64), (32, 32, 32, 255))
-        d = ImageDraw.Draw(im)
-        d.rounded_rectangle((18, 8, 46, 48), radius=12, outline="white", width=4)
-        d.arc((10, 26, 54, 58), 0, 180, fill="white", width=4)
-        d.line((25, 58, 39, 58), fill="white", width=4)
-        return im
+        return Image.open(logo_path()).convert("RGBA").resize((64, 64), Image.LANCZOS)
 
     def run(self):
         self.icon.run()
