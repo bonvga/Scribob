@@ -7,7 +7,7 @@ from tkinter import messagebox, ttk
 
 import sounddevice as sd
 
-from paths import config_path, logo_path
+from paths import config_path, icon_tk_path
 
 
 class SettingsWindow:
@@ -27,8 +27,7 @@ class SettingsWindow:
         self.root = tk.Tk()
         self.root.withdraw()
         try:
-            self._icon_img = tk.PhotoImage(file=str(logo_path()))
-            self.root.iconphoto(True, self._icon_img)
+            self.root.iconbitmap(str(icon_tk_path()))
         except Exception:
             pass
         self._ready.set()
@@ -67,6 +66,10 @@ class SettingsWindow:
         win.title("Scribob — Paramètres")
         win.geometry("560x610")
         win.resizable(False, False)
+        try:
+            win.iconbitmap(str(icon_tk_path()))
+        except Exception:
+            pass
 
         frm = ttk.Frame(win, padding=18)
         frm.pack(fill="both", expand=True)

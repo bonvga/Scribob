@@ -38,6 +38,7 @@ Remove-Item -Force Scribob.spec -ErrorAction SilentlyContinue
 
 Copy-Item -Force config.json dist\Scribob\config.json
 Copy-Item -Force logo.png dist\Scribob\logo.png
+Copy-Item -Force icon_tk.ico dist\Scribob\icon_tk.ico
 
 Write-Host ""
 Write-Host "============================================="

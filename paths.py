@@ -16,3 +16,7 @@ def log_path() -> Path:
 
 def logo_path() -> Path:
     return app_dir() / "logo.png"
+
+
+def icon_tk_path() -> Path:
+    return app_dir() / "icon_tk.ico"
