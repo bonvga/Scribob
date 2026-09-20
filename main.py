@@ -33,7 +33,10 @@ def load_config():
 
 if __name__ == "__main__":
     if not single_instance():
-        print("Local Dictation est déjà lancé.")
+        message = "Local Dictation est déjà lancé (icône dans la zone de notification)."
+        print(message)
+        if sys.platform == "win32":
+            ctypes.windll.user32.MessageBoxW(None, message, "Local Dictation", 0x40)
         raise SystemExit(0)
 
     try:
