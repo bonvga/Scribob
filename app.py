@@ -49,10 +49,6 @@ class LocalDictation:
         print(f"Raccourci : {self._hotkey}")
         print(f"Mode      : {self._mode}")
 
-        self.overlay.show("PRÊT")
-        time.sleep(0.2)
-        self.overlay.hide()
-
         keyboard.hook(self._keyboard_event, suppress=False)
 
         try:
