@@ -4,6 +4,7 @@ from pathlib import Path
 import soundfile as sf
 
 from cuda_runtime import setup_cuda_dlls
+from paths import models_dir
 
 setup_cuda_dlls()
 
@@ -16,6 +17,7 @@ class Transcriber:
         self.device = config.get("device", "cuda")
         self.compute_type = config.get("compute_type", "float16")
         self.beam_size = int(config.get("beam_size", 5))
+        download_root = str(models_dir())
 
         print(
             f"Chargement de Whisper: "
@@ -27,6 +29,7 @@ class Transcriber:
                 self.model_name,
                 device=self.device,
                 compute_type=self.compute_type,
+                download_root=download_root,
             )
         except Exception:
             if self.device == "cuda":
@@ -37,6 +40,7 @@ class Transcriber:
                     self.model_name,
                     device="cpu",
                     compute_type="int8",
+                    download_root=download_root,
                 )
             else:
                 raise
