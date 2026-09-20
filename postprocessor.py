@@ -132,6 +132,7 @@ class PostProcessor:
                     model_path=str(path),
                     n_ctx=4096,
                     n_threads=max(1, (os.cpu_count() or 4) - 1),
+                    n_gpu_layers=-1,
                     verbose=False,
                 )
                 return True
