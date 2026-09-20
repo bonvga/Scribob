@@ -25,6 +25,17 @@ class HistoryWindow:
     def open(self):
         self.tkroot.run(self._show)
 
+    def refresh(self):
+        """Refresh the list live if the window is currently open.
+
+        Safe to call from any thread (e.g. the transcription worker).
+        """
+        self.tkroot.run(self._refresh_if_open)
+
+    def _refresh_if_open(self):
+        if self.win is not None and self.win.winfo_exists():
+            self._refresh_history()
+
     def _show(self):
         if self.win is not None:
             try:
@@ -129,17 +140,36 @@ class HistoryWindow:
     def _refresh_history(self):
         if self.win is None:
             return
+        previous = None
+        selection = self._tree.selection()
+        if selection:
+            previous = self._entries[int(selection[0])]
+
         tree = self._tree
         tree.delete(*tree.get_children())
         self._entries = self.app.history.all()
+        restored_iid = None
         for idx, entry in enumerate(self._entries):
             stamp = self._format_time(entry)
             preview = " ".join(entry["text"].split())
             if len(preview) > PREVIEW_LENGTH:
                 preview = preview[:PREVIEW_LENGTH].rstrip() + "…"
             tree.insert("", "end", iid=str(idx), values=(stamp, preview))
-        self._selected_text = None
-        self._set_detail("")
+            if (
+                previous is not None
+                and entry.get("timestamp") == previous.get("timestamp")
+                and entry.get("text") == previous.get("text")
+            ):
+                restored_iid = str(idx)
+
+        if restored_iid is not None:
+            tree.selection_set(restored_iid)
+            tree.see(restored_iid)
+            self._selected_text = self._entries[int(restored_iid)]["text"]
+            self._set_detail(self._selected_text)
+        else:
+            self._selected_text = None
+            self._set_detail("")
 
     @staticmethod
     def _format_time(entry):
@@ -170,7 +200,6 @@ class HistoryWindow:
 
     def _clear_history(self):
         self.app._clear_history()
-        self._refresh_history()
 
     # --- Right pane: post-processing tools -----------------------------------
 

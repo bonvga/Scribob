@@ -198,6 +198,7 @@ class Scribob:
 
                 self.history.add(text)
                 self.tray.refresh_menu()
+                self.history_window.refresh()
                 inject_text(
                     text,
                     prepend_space=self.config.get("prepend_space", False),
@@ -244,6 +245,7 @@ class Scribob:
     def _clear_history(self):
         self.history.clear()
         self.tray.refresh_menu()
+        self.history_window.refresh()
 
     def toggle_enabled(self):
         if self._enabled:
