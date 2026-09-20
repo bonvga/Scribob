@@ -12,7 +12,7 @@ if (!(Test-Path $Python)) {
 
 Remove-Item -Recurse -Force build -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force dist -ErrorAction SilentlyContinue
-Remove-Item -Force LocalDictation.spec -ErrorAction SilentlyContinue
+Remove-Item -Force Scribob.spec -ErrorAction SilentlyContinue
 
 # IMPORTANT:
 # --onedir keeps the executable small and puts supporting files/DLLs beside it.
@@ -22,7 +22,7 @@ Remove-Item -Force LocalDictation.spec -ErrorAction SilentlyContinue
   --clean `
   --onedir `
   --windowed `
-  --name LocalDictation `
+  --name Scribob `
   --runtime-hook runtime_hook_cuda.py `
   --collect-all faster_whisper `
   --collect-all ctranslate2 `
@@ -35,14 +35,14 @@ Remove-Item -Force LocalDictation.spec -ErrorAction SilentlyContinue
   --collect-all nvidia.cuda_nvrtc `
   main.py
 
-Copy-Item -Force config.json dist\LocalDictation\config.json
+Copy-Item -Force config.json dist\Scribob\config.json
 
 Write-Host ""
 Write-Host "============================================="
 Write-Host "Build portable termine."
 Write-Host ""
-Write-Host "Executable : dist\LocalDictation\LocalDictation.exe"
-Write-Host "Config     : dist\LocalDictation\config.json"
+Write-Host "Executable : dist\Scribob\Scribob.exe"
+Write-Host "Config     : dist\Scribob\config.json"
 Write-Host ""
 Write-Host "Le runtime CUDA est EXTERNE a l'EXE."
 Write-Host "Le modele Whisper reste dans le cache utilisateur."

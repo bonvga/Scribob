@@ -1,4 +1,4 @@
-# Local Dictation — Final
+# Scribob
 
 Une dictée vocale Windows locale, pensée pour une NVIDIA RTX 4070 SUPER.
 
@@ -78,7 +78,7 @@ Paramètres disponibles :
 Le résultat sera dans :
 
 ```text
-dist\LocalDictation.exe
+dist\Scribob.exe
 ```
 
 Le build est conçu pour embarquer les DLL CUDA nécessaires et appliquer un runtime hook avant le chargement de CTranslate2.
@@ -92,13 +92,13 @@ Le projet n'est pas signé numériquement. Windows Defender/SmartScreen peut aff
 
 ## Dépannage
 
-Si l'application ne démarre pas correctement, le fichier `LocalDictation.log`
+Si l'application ne démarre pas correctement, le fichier `Scribob.log`
 est créé à côté de l'exécutable.
 
 `diagnose.bat` affiche les versions Python/CTranslate2, les DLL CUDA trouvées
 et les microphones détectés.
 
-Pour une installation portable, garder `LocalDictation.exe` et `config.json`
+Pour une installation portable, garder `Scribob.exe` et `config.json`
 dans le même dossier. Le premier lancement peut télécharger le modèle.
 
 
@@ -111,4 +111,4 @@ d'extraction à chaque lancement.
 
 `--onedir` conserve le même fonctionnement, mais avec les DLL et fichiers
 support à l'extérieur de l'EXE. C'est le format portable retenu pour
-Local Dictation.
+Scribob.

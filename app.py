@@ -14,7 +14,7 @@ from tray import Tray
 from transcriber import Transcriber
 
 
-class LocalDictation:
+class Scribob:
     def __init__(self, config):
         self.config = config
         self.overlay = Overlay(bool(config.get("overlay", True)))
@@ -45,7 +45,7 @@ class LocalDictation:
 
     def run(self):
         log.info("Application démarrée | hotkey=%s | mode=%s", self._hotkey, self._mode)
-        print("Local Dictation — prêt.")
+        print("Scribob — prêt.")
         print(f"Raccourci : {self._hotkey}")
         print(f"Mode      : {self._mode}")
 

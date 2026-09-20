@@ -6,9 +6,9 @@ class Tray:
     def __init__(self, callbacks):
         self.callbacks = callbacks
         self.icon = pystray.Icon(
-            "LocalDictation",
+            "Scribob",
             self._icon_image(),
-            "Local Dictation",
+            "Scribob",
             menu=pystray.Menu(
                 pystray.MenuItem("🎙️ Prêt", self._noop, enabled=False),
                 pystray.Menu.SEPARATOR,
@@ -31,7 +31,7 @@ class Tray:
 
     def set_title(self, status):
         try:
-            self.icon.title = f"Local Dictation — {status}"
+            self.icon.title = f"Scribob — {status}"
         except Exception:
             pass
 

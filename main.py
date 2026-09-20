@@ -17,7 +17,7 @@ def single_instance():
         return True
 
     _MUTEX = ctypes.windll.kernel32.CreateMutexW(
-        None, False, "LocalDictation.Singleton.v1"
+        None, False, "Scribob.Singleton.v1"
     )
     if ctypes.GetLastError() == 183:
         return False
@@ -40,21 +40,21 @@ def load_config():
 
 if __name__ == "__main__":
     if not single_instance():
-        message = "Local Dictation est déjà lancé (icône dans la zone de notification)."
+        message = "Scribob est déjà lancé (icône dans la zone de notification)."
         print(message)
         if sys.platform == "win32":
-            ctypes.windll.user32.MessageBoxW(None, message, "Local Dictation", 0x40)
+            ctypes.windll.user32.MessageBoxW(None, message, "Scribob", 0x40)
         raise SystemExit(0)
 
     try:
         setup_cuda_dlls()
-        from app import LocalDictation
+        from app import Scribob
         config = load_config()
-        LocalDictation(config).run()
+        Scribob(config).run()
     except Exception as exc:
         log.exception("Démarrage impossible: %s", exc)
         print(f"ERREUR : {exc}")
-        print(f"Journal : {Path(__file__).resolve().parent / 'LocalDictation.log'}")
+        print(f"Journal : {Path(__file__).resolve().parent / 'Scribob.log'}")
         raise
     finally:
         release_instance_lock()

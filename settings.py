@@ -59,7 +59,7 @@ class SettingsWindow:
 
         win = tk.Toplevel(self.root)
         self.win = win
-        win.title("Local Dictation — Paramètres")
+        win.title("Scribob — Paramètres")
         win.geometry("560x610")
         win.resizable(False, False)
 
@@ -196,7 +196,7 @@ class SettingsWindow:
             self._set_autostart(new["autostart"])
 
             messagebox.showinfo(
-                "Local Dictation",
+                "Scribob",
                 "Paramètres enregistrés.\n\n"
                 "Le modèle Whisper et le raccourci seront appliqués au prochain lancement.",
                 parent=win,
@@ -223,7 +223,7 @@ class SettingsWindow:
             / "Microsoft/Windows/Start Menu/Programs/Startup"
         )
         startup.mkdir(parents=True, exist_ok=True)
-        target = startup / "LocalDictation.cmd"
+        target = startup / "Scribob.cmd"
 
         if not enabled:
             try:

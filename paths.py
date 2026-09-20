@@ -11,4 +11,4 @@ def config_path() -> Path:
 
 
 def log_path() -> Path:
-    return app_dir() / "LocalDictation.log"
+    return app_dir() / "Scribob.log"

@@ -8,4 +8,4 @@ logging.basicConfig(
     encoding="utf-8",
 )
 
-log = logging.getLogger("LocalDictation")
+log = logging.getLogger("Scribob")
