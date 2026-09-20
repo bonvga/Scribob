@@ -11,6 +11,7 @@ from history import History
 from injector import inject_text
 from logger import log
 from overlay import Overlay
+from postprocessor import PostProcessor
 from settings import SettingsWindow
 from tray import Tray
 from transcriber import Transcriber
@@ -31,6 +32,7 @@ class Scribob:
 
         self.recorder = Recorder(self.config, level_callback=self.overlay.set_level)
         self.transcriber = Transcriber(self.config)
+        self.postprocessor = PostProcessor(self.config)
         self.settings = SettingsWindow(self)
 
         self._lock = threading.Lock()
@@ -168,6 +170,15 @@ class Scribob:
             if text:
                 print(f"→ {text}")
                 log.info("Transcription : %s", text)
+
+                if self.config.get("postprocess_enabled"):
+                    self._status("🧠 POST-TRAITEMENT")
+                    processed = self.postprocessor.process(text)
+                    if processed != text:
+                        log.info("Post-traitement : %s", processed)
+                        print(f"⇒ {processed}")
+                    text = processed
+
                 self.history.add(text)
                 self.tray.refresh_history()
                 inject_text(
@@ -218,6 +229,7 @@ class Scribob:
         self.config = new_config
         self._mode = new_config.get("mode", "push_to_talk")
         self.overlay.enabled = bool(new_config.get("overlay", True))
+        self.postprocessor.config = new_config
         log.info("Configuration enregistrée; redémarrage recommandé")
 
     def quit(self):

@@ -8,6 +8,7 @@ from tkinter import messagebox, ttk
 import sounddevice as sd
 
 from paths import config_path, icon_tk_path
+from postprocessor import PRESET_LABELS, PostProcessor
 
 
 class SettingsWindow:
@@ -64,7 +65,7 @@ class SettingsWindow:
         win = tk.Toplevel(self.root)
         self.win = win
         win.title("Scribob — Paramètres")
-        win.geometry("560x610")
+        win.geometry("600x900")
         win.resizable(False, False)
         try:
             win.iconbitmap(str(icon_tk_path()))
@@ -73,30 +74,41 @@ class SettingsWindow:
 
         frm = ttk.Frame(win, padding=18)
         frm.pack(fill="both", expand=True)
-        frm.columnconfigure(1, weight=1)
+        frm.columnconfigure(0, weight=1)
 
-        row = 0
+        section_row = 0
 
-        def label(text):
-            nonlocal row
-            ttk.Label(frm, text=text).grid(row=row, column=0, sticky="w", pady=6)
+        def section(title):
+            nonlocal section_row
+            box = ttk.LabelFrame(frm, text=title, padding=(12, 8))
+            box.grid(row=section_row, column=0, sticky="ew", pady=(0, 12))
+            box.columnconfigure(1, weight=1)
+            section_row += 1
+            return box
+
+        def field(box, row, text):
+            ttk.Label(box, text=text).grid(row=row, column=0, sticky="w", pady=6)
             return row
 
-        label("Raccourci global")
+        # --- Dictée -----------------------------------------------------
+        dictee = section("Dictée")
+        row = 0
+
+        field(dictee, row, "Raccourci global")
         hotkey = tk.StringVar(master=win, value=c.get("hotkey", "ctrl+space"))
-        ttk.Entry(frm, textvariable=hotkey, width=34).grid(row=row, column=1, sticky="ew")
+        ttk.Entry(dictee, textvariable=hotkey, width=34).grid(row=row, column=1, sticky="ew")
         row += 1
 
-        label("Mode")
+        field(dictee, row, "Mode")
         mode = tk.StringVar(master=win, value=c.get("mode", "push_to_talk"))
         ttk.Combobox(
-            frm, textvariable=mode,
+            dictee, textvariable=mode,
             values=("push_to_talk", "toggle"),
             state="readonly", width=31
         ).grid(row=row, column=1, sticky="ew")
         row += 1
 
-        label("Microphone")
+        field(dictee, row, "Microphone")
         names, values = self._microphones()
         current = c.get("microphone")
         display = "Par défaut"
@@ -107,34 +119,126 @@ class SettingsWindow:
                 pass
         mic_var = tk.StringVar(master=win, value=display)
         ttk.Combobox(
-            frm, textvariable=mic_var, values=names,
+            dictee, textvariable=mic_var, values=names,
             state="readonly", width=31
         ).grid(row=row, column=1, sticky="ew")
         row += 1
 
-        label("Modèle Whisper")
+        ttk.Label(
+            dictee,
+            text=(
+                "Maintenir : garder le raccourci enfoncé pendant toute la dictée. "
+                "Bascule : appuyer une fois pour démarrer, une seconde fois pour terminer. "
+                "Le silence n'arrête jamais la capture."
+            ),
+            wraplength=520, foreground="#555",
+        ).grid(row=row, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        row += 1
+
+        # --- Transcription (Whisper) -------------------------------------
+        transcription = section("Transcription (Whisper)")
+        row = 0
+
+        field(transcription, row, "Modèle Whisper")
         model = tk.StringVar(master=win, value=c.get("model", "large-v3-turbo"))
         ttk.Combobox(
-            frm, textvariable=model,
+            transcription, textvariable=model,
             values=("large-v3-turbo", "large-v3", "medium", "small", "base"),
             state="readonly", width=31
         ).grid(row=row, column=1, sticky="ew")
         row += 1
 
-        label("Langue")
+        field(transcription, row, "Langue")
         language = tk.StringVar(master=win, value=c.get("language", "fr"))
-        ttk.Entry(frm, textvariable=language, width=34).grid(row=row, column=1, sticky="ew")
+        ttk.Entry(transcription, textvariable=language, width=34).grid(row=row, column=1, sticky="ew")
         row += 1
 
-        label("Beam size")
+        field(transcription, row, "Beam size")
         beam = tk.IntVar(master=win, value=int(c.get("beam_size", 5)))
-        ttk.Spinbox(frm, from_=1, to=10, textvariable=beam, width=8).grid(row=row, column=1, sticky="w")
+        ttk.Spinbox(transcription, from_=1, to=10, textvariable=beam, width=8).grid(row=row, column=1, sticky="w")
         row += 1
 
-        label("Prompt initial")
+        field(transcription, row, "Prompt initial")
         prompt = tk.StringVar(master=win, value=c.get("initial_prompt") or "")
-        ttk.Entry(frm, textvariable=prompt, width=34).grid(row=row, column=1, sticky="ew")
+        ttk.Entry(transcription, textvariable=prompt, width=34).grid(row=row, column=1, sticky="ew")
         row += 1
+
+        # --- Post-traitement IA (local) ----------------------------------
+        postprocess = section("Post-traitement IA (local)")
+        row = 0
+
+        pp_enabled = tk.BooleanVar(master=win, value=bool(c.get("postprocess_enabled", False)))
+        ttk.Checkbutton(
+            postprocess,
+            text="Activer le post-traitement (nettoie/résume le texte dicté avant injection)",
+            variable=pp_enabled,
+        ).grid(row=row, column=0, columnspan=2, sticky="w", pady=4)
+        row += 1
+
+        field(postprocess, row, "Type de post-traitement")
+        preset_keys = list(PRESET_LABELS.keys())
+        preset_display = [PRESET_LABELS[k] for k in preset_keys]
+        current_preset = c.get("postprocess_preset", "resume")
+        preset_var = tk.StringVar(
+            master=win,
+            value=PRESET_LABELS.get(current_preset, preset_display[0]),
+        )
+        ttk.Combobox(
+            postprocess, textvariable=preset_var,
+            values=preset_display, state="readonly", width=31,
+        ).grid(row=row, column=1, sticky="ew")
+        row += 1
+
+        pp_probe = PostProcessor(c)
+        model_available = pp_probe.is_model_available()
+
+        pp_status = tk.StringVar(
+            master=win,
+            value=(
+                "Modèle prêt (%s)" % pp_probe.model_path().name
+                if model_available
+                else "Modèle non téléchargé (~2 Go, requis pour activer le post-traitement)"
+            ),
+        )
+        ttk.Label(postprocess, textvariable=pp_status, wraplength=520, foreground="#555").grid(
+            row=row, column=0, columnspan=2, sticky="w"
+        )
+        row += 1
+
+        pp_download_btn = ttk.Button(postprocess, text="Télécharger le modèle")
+        pp_download_btn.grid(row=row, column=0, sticky="w", pady=4)
+        if model_available:
+            pp_download_btn.state(["disabled"])
+        row += 1
+
+        def do_download():
+            pp_download_btn.state(["disabled"])
+
+            def on_progress(done, total):
+                pct = f"{done * 100 // total}%" if total else f"{done // (1024 * 1024)} Mo"
+                win.after(0, lambda: pp_status.set(f"Téléchargement… {pct}"))
+
+            def on_done(error=None):
+                if error:
+                    pp_status.set(f"Échec du téléchargement : {error}")
+                    pp_download_btn.state(["!disabled"])
+                else:
+                    pp_status.set("Modèle prêt (%s)" % pp_probe.model_path().name)
+
+            def worker():
+                try:
+                    pp_probe.download_model(progress_callback=on_progress)
+                    win.after(0, on_done)
+                except Exception as exc:
+                    win.after(0, lambda: on_done(str(exc)))
+
+            threading.Thread(target=worker, daemon=True).start()
+
+        pp_download_btn.configure(command=do_download)
+
+        # --- Comportement -------------------------------------------------
+        comportement = section("Comportement")
+        row = 0
 
         prepend = tk.BooleanVar(master=win, value=bool(c.get("prepend_space", False)))
         sound_start = tk.BooleanVar(master=win, value=bool(c.get("sound_start", True)))
@@ -149,27 +253,13 @@ class SettingsWindow:
             ("Afficher l'overlay", overlay),
             ("Démarrer avec Windows", autostart),
         ):
-            ttk.Checkbutton(frm, text=text, variable=var).grid(
+            ttk.Checkbutton(comportement, text=text, variable=var).grid(
                 row=row, column=0, columnspan=2, sticky="w", pady=4
             )
             row += 1
 
-        ttk.Separator(frm).grid(row=row, column=0, columnspan=2, sticky="ew", pady=12)
-        row += 1
-
-        ttk.Label(
-            frm,
-            text=(
-                "Maintenir : garder le raccourci enfoncé pendant toute la dictée. "
-                "Bascule : appuyer une fois pour démarrer, une seconde fois pour terminer. "
-                "Le silence n'arrête jamais la capture."
-            ),
-            wraplength=510,
-        ).grid(row=row, column=0, columnspan=2, sticky="w")
-        row += 1
-
         button_frame = ttk.Frame(frm)
-        button_frame.grid(row=row, column=0, columnspan=2, sticky="e", pady=16)
+        button_frame.grid(row=section_row, column=0, sticky="e", pady=(4, 0))
 
         def save():
             selected = mic_var.get()
@@ -194,6 +284,9 @@ class SettingsWindow:
                 "sound_end": sound_end.get(),
                 "overlay": overlay.get(),
                 "autostart": autostart.get(),
+                "postprocess_enabled": pp_enabled.get(),
+                "postprocess_preset": preset_keys[preset_display.index(preset_var.get())]
+                if preset_var.get() in preset_display else "resume",
             })
 
             config_path().write_text(

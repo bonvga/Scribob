@@ -10,6 +10,9 @@ __pycache__/
 build/
 dist/
 
+# Downloaded local LLM models (large binaries)
+models/
+
 # Logs
 *.log
 

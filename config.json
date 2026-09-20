@@ -15,5 +15,8 @@
   "sound_start": true,
   "sound_end": true,
   "autostart": false,
-  "overlay": true
+  "overlay": true,
+  "postprocess_enabled": false,
+  "postprocess_preset": "resume",
+  "postprocess_model": "qwen2.5-3b-instruct-q4_k_m.gguf"
 }

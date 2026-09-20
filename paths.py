@@ -24,3 +24,9 @@ def logo_path() -> Path:
 
 def icon_tk_path() -> Path:
     return app_dir() / "icon_tk.ico"
+
+
+def models_dir() -> Path:
+    path = app_dir() / "models"
+    path.mkdir(parents=True, exist_ok=True)
+    return path

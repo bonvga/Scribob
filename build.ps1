@@ -34,6 +34,7 @@ Remove-Item -Force Scribob.spec -ErrorAction SilentlyContinue
   --collect-all nvidia.cublas `
   --collect-all nvidia.cudnn `
   --collect-all nvidia.cuda_nvrtc `
+  --collect-all llama_cpp `
   main.py
 
 Copy-Item -Force config.json dist\Scribob\config.json
