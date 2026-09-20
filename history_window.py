@@ -8,6 +8,7 @@ from paths import config_path, icon_tk_path
 from postprocessor import PRESET_LABELS
 
 PREVIEW_LENGTH = 80
+DEFAULT_GEOMETRY = "1040x660"
 
 
 class HistoryWindow:
@@ -19,6 +20,7 @@ class HistoryWindow:
         self.win = None
         self._entries = []
         self._selected_text = None
+        self._last_saved_geometry = None
 
     def open(self):
         self.tkroot.run(self._show)
@@ -36,14 +38,35 @@ class HistoryWindow:
         self._build()
 
     def _on_close(self):
+        self.persist_geometry()
         self.win.destroy()
         self.win = None
+
+    def persist_geometry(self):
+        """Save the window's current position/size to config, if it's open."""
+        if self.win is None:
+            return
+        try:
+            if not self.win.winfo_exists():
+                return
+            geometry = self.win.geometry()
+        except Exception:
+            return
+        if not geometry or geometry == self._last_saved_geometry:
+            return
+        new = dict(self.app.config)
+        new["history_window_geometry"] = geometry
+        config_path().write_text(
+            json.dumps(new, ensure_ascii=False, indent=2), encoding="utf-8",
+        )
+        self.app.apply_config(new)
+        self._last_saved_geometry = geometry
 
     def _build(self):
         win = tk.Toplevel(self.tkroot.root)
         self.win = win
         win.title("Scribob — Historique")
-        win.geometry("980x620")
+        win.geometry(self.app.config.get("history_window_geometry") or DEFAULT_GEOMETRY)
         win.minsize(760, 480)
         try:
             win.iconbitmap(str(icon_tk_path()))

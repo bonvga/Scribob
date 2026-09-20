@@ -307,5 +307,6 @@ class Scribob:
                 self.recorder.stop()
         finally:
             self.overlay.destroy()
+            self.tkroot.run(self.history_window.persist_geometry)
             self.tkroot.shutdown()
             log.info("Application arrêtée")
