@@ -78,6 +78,14 @@ Paramètres disponibles :
 
 ## Créer l'exécutable
 
+Si PowerShell refuse de lancer `build.ps1` (« l'exécution de scripts est désactivée sur ce système »), autoriser une fois les scripts locaux pour son compte :
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+Puis :
+
 ```powershell
 .\.venv\Scripts\python.exe -m pip install pyinstaller
 .\build.ps1
@@ -86,8 +94,10 @@ Paramètres disponibles :
 Le résultat sera dans :
 
 ```text
-dist\Scribob.exe
+dist\Scribob\Scribob.exe
 ```
+
+Pour mettre à jour une installation existante, copier `Scribob.exe` et `_internal\` par-dessus, sans écraser `config.json`, `history.json` ni `models\`, pour conserver ses réglages, son historique et ses modèles.
 
 Le build est conçu pour embarquer les DLL CUDA nécessaires et appliquer un runtime hook avant le chargement de CTranslate2.
 
