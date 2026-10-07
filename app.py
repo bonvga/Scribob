@@ -17,6 +17,7 @@ from settings import SettingsWindow
 from tray import Tray
 from transcriber import Transcriber
 from ui import TkRoot
+from vocabulary import apply_aliases, hotwords
 
 
 class Scribob:
@@ -176,9 +177,14 @@ class Scribob:
                 audio,
                 language=self.config.get("language", "fr"),
                 initial_prompt=self.config.get("initial_prompt"),
+                hotwords=hotwords(self.config.get("vocabulary")),
             )
 
             if text:
+                corrected = apply_aliases(text, self.config.get("vocabulary"))
+                if corrected != text:
+                    log.info("Transcription Whisper avant alias : %s", text)
+                    text = corrected
                 print(f"→ {text}")
                 log.info("Transcription : %s", text)
                 raw_text = text

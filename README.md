@@ -71,6 +71,7 @@ Paramètres disponibles :
 - modèle
 - beam size
 - prompt initial
+- vocabulaire personnalisé : termes mal reconnus (marques, acronymes) et leurs alias, ex. `Adyen = ADN, adienne`. Le terme est suggéré à Whisper, et chaque alias trouvé dans la transcription est remplacé par le terme avant le post-traitement
 - sons
 - démarrage Windows
 - ajout d'un espace avant le texte

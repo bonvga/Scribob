@@ -71,7 +71,7 @@ class Transcriber:
             gc.collect()
             log.info("Modèle Whisper déchargé")
 
-    def transcribe(self, audio, language="fr", initial_prompt=None):
+    def transcribe(self, audio, language="fr", initial_prompt=None, hotwords=None):
         if self.model is None:
             self.load()
 
@@ -85,6 +85,7 @@ class Transcriber:
                 beam_size=self.beam_size,
                 condition_on_previous_text=False,
                 initial_prompt=initial_prompt or None,
+                hotwords=hotwords or None,
                 temperature=0.0,
                 vad_parameters={
                     "min_silence_duration_ms": 500,

@@ -9,6 +9,7 @@ import sounddevice as sd
 
 from paths import config_path, icon_tk_path
 from postprocessor import PRESET_LABELS, PostProcessor
+from vocabulary import from_text, to_text
 
 # Same palette as the overlay's level meter, for a consistent "ready/loaded"
 # vs. "off" color language across the app.
@@ -165,6 +166,28 @@ class SettingsWindow:
         ttk.Entry(transcription, textvariable=prompt, width=34).grid(row=row, column=1, sticky="ew")
         row += 1
 
+        field(transcription, row, "Vocabulaire")
+        vocab = list(c.get("vocabulary") or [])
+        vocab_row = ttk.Frame(transcription)
+        vocab_row.grid(row=row, column=1, sticky="ew")
+        vocab_summary = tk.StringVar(master=win)
+        ttk.Label(vocab_row, textvariable=vocab_summary, foreground="#555").pack(side="left")
+        row += 1
+
+        def _refresh_vocab_summary(pending=False):
+            n = len(vocab)
+            text = "Aucun terme" if n == 0 else "%d terme%s" % (n, "s" if n > 1 else "")
+            if pending:
+                text += " (non enregistré)"
+            vocab_summary.set(text)
+
+        _refresh_vocab_summary()
+
+        def edit_vocab():
+            self._edit_vocabulary(win, vocab, lambda: _refresh_vocab_summary(pending=True))
+
+        ttk.Button(vocab_row, text="Modifier…", command=edit_vocab).pack(side="right")
+
         # --- Post-traitement IA (local) ----------------------------------
         postprocess = section("Post-traitement IA (local)")
         row = 0
@@ -302,6 +325,7 @@ class SettingsWindow:
                 "language": language.get().strip() or "fr",
                 "beam_size": int(beam.get()),
                 "initial_prompt": prompt.get().strip() or None,
+                "vocabulary": vocab,
                 "prepend_space": prepend.get(),
                 "sound_start": sound_start.get(),
                 "sound_end": sound_end.get(),
@@ -319,6 +343,7 @@ class SettingsWindow:
             )
             self.app.apply_config(new)
             self._set_autostart(new["autostart"])
+            _refresh_vocab_summary()
 
             messagebox.showinfo(
                 "Scribob",
@@ -342,6 +367,51 @@ class SettingsWindow:
             win.after(1000, _poll_model_status)
 
         win.after(1000, _poll_model_status)
+
+    @staticmethod
+    def _edit_vocabulary(parent, vocab, on_change):
+        """Modal editor for the custom vocabulary; updates `vocab` in place."""
+        dlg = tk.Toplevel(parent)
+        dlg.title("Scribob — Vocabulaire")
+        dlg.geometry("520x420")
+        dlg.transient(parent)
+        try:
+            dlg.iconbitmap(str(icon_tk_path()))
+        except Exception:
+            pass
+
+        body = ttk.Frame(dlg, padding=14)
+        body.pack(fill="both", expand=True)
+
+        ttk.Label(
+            body,
+            text=(
+                "Un terme par ligne, suivi éventuellement de ses alias :\n"
+                "    Adyen = ADN, adienne, a dienne\n\n"
+                "Le terme aide Whisper à le reconnaître ; chaque alias trouvé dans "
+                "la transcription (mot entier, sans tenir compte de la casse) est "
+                "remplacé par le terme. Attention aux alias qui sont aussi des mots "
+                "courants : ils seront remplacés partout."
+            ),
+            wraplength=490, foreground="#555", justify="left",
+        ).pack(anchor="w", pady=(0, 8))
+
+        editor = tk.Text(body, height=10, wrap="none", undo=True)
+        editor.pack(fill="both", expand=True)
+        editor.insert("1.0", to_text(vocab))
+        editor.focus_set()
+
+        def ok():
+            vocab[:] = from_text(editor.get("1.0", "end"))
+            on_change()
+            dlg.destroy()
+
+        buttons = ttk.Frame(body)
+        buttons.pack(fill="x", pady=(10, 0))
+        ttk.Button(buttons, text="Valider", command=ok).pack(side="right", padx=(5, 0))
+        ttk.Button(buttons, text="Annuler", command=dlg.destroy).pack(side="right")
+
+        dlg.grab_set()
 
     @staticmethod
     def _microphones():
