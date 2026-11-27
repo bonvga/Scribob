@@ -17,7 +17,8 @@ models/
 # Logs
 *.log
 
-# Runtime data
+# Runtime data (config.json is created from config.default.json on first launch)
+config.json
 history.json
 
 # Editor/OS

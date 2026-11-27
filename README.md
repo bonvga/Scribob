@@ -116,8 +116,9 @@ est créé à côté de l'exécutable.
 `diagnose.bat` affiche les versions Python/CTranslate2, les DLL CUDA trouvées
 et les microphones détectés.
 
-Pour une installation portable, garder `Scribob.exe` et `config.json`
-dans le même dossier. Le premier lancement peut télécharger le modèle.
+Pour une installation portable, garder `Scribob.exe` et `config.default.json`
+dans le même dossier. Le premier lancement crée `config.json` (vos réglages,
+non versionné) à partir de `config.default.json`, et peut télécharger le modèle.
 
 
 ## Pourquoi ce format ?

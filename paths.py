@@ -10,6 +10,10 @@ def config_path() -> Path:
     return app_dir() / "config.json"
 
 
+def default_config_path() -> Path:
+    return app_dir() / "config.default.json"
+
+
 def log_path() -> Path:
     return app_dir() / "Scribob.log"
 

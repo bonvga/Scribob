@@ -1,11 +1,12 @@
 import ctypes
 import json
+import shutil
 import sys
 from pathlib import Path
 
 from cuda_runtime import setup_cuda_dlls
 from logger import log
-from paths import config_path
+from paths import config_path, default_config_path
 
 
 _MUTEX = None
@@ -32,9 +33,15 @@ def release_instance_lock():
 
 
 def load_config():
+    # config.json holds the user's own settings and is not versioned; it is
+    # seeded from the versioned config.default.json on first launch.
     path = config_path()
     if not path.exists():
-        raise FileNotFoundError(f"Config introuvable : {path}")
+        default = default_config_path()
+        if not default.exists():
+            raise FileNotFoundError(f"Config introuvable : {path} (ni {default})")
+        shutil.copyfile(default, path)
+        log.info("config.json créé à partir de %s", default.name)
     return json.loads(path.read_text(encoding="utf-8"))
 
 

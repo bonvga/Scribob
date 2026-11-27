@@ -80,7 +80,9 @@ Set-Content -Path version_generated.py -Value "VERSION = `"$version`"" -Encoding
 
 Remove-Item -Force version_generated.py -ErrorAction SilentlyContinue
 
-Copy-Item -Force config.json dist\Scribob\config.json
+# Only the defaults ship; config.json is created from them on first launch,
+# so personal settings from the dev folder never end up in a build.
+Copy-Item -Force config.default.json dist\Scribob\config.default.json
 Copy-Item -Force logo.png dist\Scribob\logo.png
 Copy-Item -Force icon_tk.ico dist\Scribob\icon_tk.ico
 
@@ -89,7 +91,7 @@ Write-Host "============================================="
 Write-Host "Build portable termine."
 Write-Host ""
 Write-Host "Executable : dist\Scribob\Scribob.exe"
-Write-Host "Config     : dist\Scribob\config.json"
+Write-Host "Config     : dist\Scribob\config.default.json (config.json cree au 1er lancement)"
 Write-Host ""
 Write-Host "Le runtime CUDA est EXTERNE a l'EXE."
 Write-Host "Les modeles (Whisper, LLM de post-traitement) sont dans dist\Scribob\models."
