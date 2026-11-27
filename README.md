@@ -130,3 +130,10 @@ d'extraction à chaque lancement.
 `--onedir` conserve le même fonctionnement, mais avec les DLL et fichiers
 support à l'extérieur de l'EXE. C'est le format portable retenu pour
 Scribob.
+
+
+## Licence
+
+Scribob est distribué sous licence [Mozilla Public License 2.0](LICENSE.txt).
+Les bibliothèques tierces (faster-whisper, llama-cpp-python, modèles Whisper
+et Qwen, etc.) restent soumises à leurs propres licences.
