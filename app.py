@@ -1,12 +1,12 @@
 import json
 import threading
 import time
-import winsound
 
 import keyboard
 import pyperclip
 
 import hotkey
+import sounds
 import status
 from audio import Recorder
 from autostart import set_autostart
@@ -163,10 +163,7 @@ class Scribob:
             self.recorder.start()
             self._set_state(status.LISTENING)
             if self.config.get("sound_start", True):
-                try:
-                    winsound.Beep(880, 70)
-                except Exception:
-                    pass
+                sounds.play(sounds.START)
             log.info("Capture audio démarrée")
         except Exception as exc:
             log.exception("Impossible de démarrer le micro: %s", exc)
@@ -185,10 +182,7 @@ class Scribob:
         try:
             audio = self.recorder.stop()
             if self.config.get("sound_end", True):
-                try:
-                    winsound.Beep(660, 60)
-                except Exception:
-                    pass
+                sounds.play(sounds.END)
             self._set_state(status.TRANSCRIBING)
             threading.Thread(
                 target=self._transcribe_worker,
@@ -228,10 +222,7 @@ class Scribob:
                     text = processed
 
                 if self.config.get("sound_ready", True):
-                    try:
-                        winsound.Beep(1040, 70)
-                    except Exception:
-                        pass
+                    sounds.play(sounds.READY)
 
                 self.history.add(text, raw_text=raw_text)
                 self.panel.notify_history()
