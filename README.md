@@ -4,10 +4,10 @@ Une dictée vocale Windows locale, pensée pour une NVIDIA RTX 4070 SUPER.
 
 ## Fonctionnalités
 
-1. Overlay discret pendant l'écoute et la transcription.
-2. Indicateur d'état `PRÊT / ÉCOUTE / TRANSCRIPTION / ERREUR`.
+1. Pastille discrète en bas de l'écran pendant l'écoute (avec niveau du micro) et la transcription.
+2. État visible d'un coup d'œil : icône de la zone de notification grisée en pause, point rouge pendant l'écoute.
 3. Sons optionnels au début et à la fin de la capture.
-4. Configuration graphique dans une interface Windows.
+4. Un seul panneau, ouvert d'un clic sur l'icône : historique, vocabulaire et réglages, en thème clair ou sombre selon Windows.
 5. Démarrage automatique avec Windows.
 6. Raccourci global configurable.
 7. Sélection du microphone.
@@ -53,7 +53,7 @@ Ensuite l'inférence est locale.
 - appuyer = début de capture
 - relâcher = transcription + collage
 
-En mode **basculer** :
+En mode **mains libres** :
 - appuyer = début
 - rappuyer = fin
 
@@ -61,20 +61,27 @@ Le silence ne coupe jamais une capture.
 
 ## Configuration
 
-L'icône de la zone de notification permet d'ouvrir **Paramètres**.
+Un clic (gauche ou droit) sur l'icône de la zone de notification ouvre le
+panneau Scribob au-dessus de l'horloge. Il se referme dès qu'on clique
+ailleurs, avec `Échap` ou d'un nouveau clic sur l'icône.
 
-Paramètres disponibles :
-- raccourci
-- mode push-to-talk / bascule
-- microphone
-- langue
-- modèle
-- beam size
-- prompt initial
-- vocabulaire personnalisé : termes mal reconnus (marques, acronymes) et leurs alias, ex. `Adyen = ADN, adienne`. Le terme est suggéré à Whisper, et chaque alias trouvé dans la transcription est remplacé par le terme avant le post-traitement
-- sons
-- démarrage Windows
-- ajout d'un espace avant le texte
+- **En-tête** : état courant, raccourci à utiliser, et interrupteur pour mettre
+  la dictée en pause (les modèles sont alors libérés de la mémoire).
+- **Historique** : les dernières dictées ; un clic copie le texte. `Détails`
+  affiche le texte avant/après mise en forme IA et permet de le retraiter avec
+  un autre style ou une consigne libre. `Tout effacer` demande confirmation.
+- **Vocabulaire** : termes mal reconnus (marques, acronymes) et leurs variantes,
+  ex. `Adyen` ← `ADN, adienne`. Le terme est suggéré à Whisper, et chaque
+  variante trouvée dans la transcription est remplacée par le terme avant le
+  post-traitement.
+- **Réglages** : raccourci (capturé au clavier), mode maintenir / mains libres,
+  microphone, langue, modèle Whisper, mise en forme IA (activation, style,
+  téléchargement du modèle), indicateur à l'écran, sons, espace avant le texte,
+  démarrage avec Windows, et en avancé beam size et prompt initial.
+
+Les réglages sont enregistrés et appliqués immédiatement, sans redémarrage
+(un changement de modèle Whisper le recharge en arrière-plan).
+`Quitter Scribob` se trouve en bas du panneau.
 
 ## Créer l'exécutable
 

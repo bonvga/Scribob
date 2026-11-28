@@ -1,19 +1,22 @@
+import json
 import threading
 import time
 import winsound
-from pathlib import Path
 
 import keyboard
 import pyperclip
 
+import hotkey
+import status
 from audio import Recorder
+from autostart import set_autostart
 from history import History
-from history_window import HistoryWindow
 from injector import inject_text
 from logger import log
 from overlay import Overlay
+from panel import Panel
+from paths import config_path
 from postprocessor import PostProcessor
-from settings import SettingsWindow
 from tray import Tray
 from transcriber import Transcriber
 from ui import TkRoot
@@ -23,42 +26,34 @@ from vocabulary import apply_aliases, hotwords
 class Scribob:
     def __init__(self, config):
         self.config = config
+        self.state = status.READY
         self.overlay = Overlay(bool(config.get("overlay", True)))
         self.history = History()
-        self.tray = Tray({
-            "settings": self.open_settings,
-            "open_history": self.open_history,
-            "quit": self.quit,
-            "get_history": self.history.all,
-            "copy": self._copy_to_clipboard,
-            "clear_history": self._clear_history,
-            "is_enabled": lambda: self._enabled,
-            "toggle_enabled": self.toggle_enabled,
-        })
+        self.tray = Tray(on_click=self.toggle_panel)
 
         self.recorder = Recorder(self.config, level_callback=self.overlay.set_level)
         self.transcriber = Transcriber(self.config)
         self.postprocessor = PostProcessor(self.config)
         self.tkroot = TkRoot()
-        self.settings = SettingsWindow(self, self.tkroot)
-        self.history_window = HistoryWindow(self, self.tkroot)
+        self.panel = Panel(self, self.tkroot)
 
         self._lock = threading.Lock()
+        self._reload_lock = threading.Lock()
         self._recording = False
         self._stopping = False
         self._record_started = 0.0
         self._held_keys = set()
         self._enabled = True
+        self._capture = None
 
-        self._hotkey = str(config.get("hotkey", "ctrl+space")).strip().lower()
         self._mode = config.get("mode", "push_to_talk")
-        self._parts = self._parse_hotkey(self._hotkey)
+        self._hotkey = hotkey.normalize(config.get("hotkey"))
+        self._parts = hotkey.parse(self._hotkey)
         self._max_seconds = float(config.get("max_recording_seconds", 180))
-        self._stop_event = threading.Event()
 
-    @staticmethod
-    def _parse_hotkey(value):
-        return [x.strip() for x in value.replace("-", "+").split("+") if x.strip()]
+    @property
+    def enabled(self):
+        return self._enabled
 
     def run(self):
         log.info("Application démarrée | hotkey=%s | mode=%s", self._hotkey, self._mode)
@@ -67,6 +62,8 @@ class Scribob:
         print(f"Mode      : {self._mode}")
 
         keyboard.hook(self._keyboard_event, suppress=False)
+        self._set_state(status.READY)
+        self.panel.prepare()
 
         try:
             self.tray.run()
@@ -74,48 +71,81 @@ class Scribob:
             keyboard.unhook_all()
             self.overlay.destroy()
 
+    # --- Keyboard -------------------------------------------------------------------
+
     def _keyboard_event(self, event):
         try:
+            # The library reports "A" instead of "a" while Shift is held.
+            name = (event.name or "").lower()
+            if not name:
+                return
+            is_down = event.event_type == "down"
+
+            capture = self._capture
+            if capture is not None:
+                capture.feed(name, is_down)
+                if capture.done:
+                    self._capture = None
+                if is_down:
+                    self._held_keys.add(name)
+                else:
+                    self._held_keys.discard(name)
+                return
+
             if not self._enabled:
                 return
 
-            was_down = event.name in self._held_keys
-            if event.event_type == "down":
+            was_down = name in self._held_keys
+            if is_down:
                 # Ignore OS key-repeat events as a second physical press.
                 if was_down and self._mode == "toggle":
                     return
-                self._held_keys.add(event.name)
-            elif event.event_type == "up":
-                # For release logic, process before removal.
-                pass
+                self._held_keys.add(name)
 
-            if not self._parts or event.name not in self._parts:
-                if event.event_type == "up":
-                    self._held_keys.discard(event.name)
+            parts = self._parts
+            if not parts or name not in parts:
+                if not is_down:
+                    self._held_keys.discard(name)
                 return
 
             if self._mode == "toggle":
-                if event.event_type == "down" and self._hotkey_is_down(event.name):
+                if is_down and self._hotkey_is_down(name, parts):
                     if self._recording:
                         self._stop_recording()
                     else:
                         self._start_recording()
             else:
-                if event.event_type == "down" and self._hotkey_is_down(event.name):
+                if is_down and self._hotkey_is_down(name, parts):
                     self._start_recording()
-                elif event.event_type == "up" and self._recording:
+                elif not is_down and self._recording:
                     self._stop_recording()
 
-            if event.event_type == "up":
-                self._held_keys.discard(event.name)
+            if not is_down:
+                self._held_keys.discard(name)
 
             self._enforce_timeout()
         except Exception as exc:
             log.exception("Erreur dans le hook clavier: %s", exc)
             print(f"Erreur clavier : {exc}")
 
-    def _hotkey_is_down(self, changed_key):
-        return all(p == changed_key or p in self._held_keys for p in self._parts)
+    def _hotkey_is_down(self, changed_key, parts):
+        return all(p == changed_key or p in self._held_keys for p in parts)
+
+    def begin_hotkey_capture(self, on_done):
+        """Route the next key combination to `on_done` instead of dictating.
+
+        `on_done` runs on the keyboard hook thread with the new hotkey string,
+        or None if the user pressed Escape.
+        """
+        self.cancel_hotkey_capture()
+        self._capture = hotkey.HotkeyCapture(on_done)
+
+    def cancel_hotkey_capture(self):
+        capture, self._capture = self._capture, None
+        if capture is not None:
+            capture.cancel()
+
+    # --- Dictation -----------------------------------------------------------------------
 
     def _start_recording(self):
         with self._lock:
@@ -126,7 +156,7 @@ class Scribob:
 
         try:
             self.recorder.start()
-            self._status("🎙️ ÉCOUTE")
+            self._set_state(status.LISTENING)
             if self.config.get("sound_start", True):
                 try:
                     winsound.Beep(880, 70)
@@ -138,7 +168,7 @@ class Scribob:
             print(f"Erreur audio : {exc}")
             with self._lock:
                 self._recording = False
-            self._status("ERREUR")
+            self._flash_error()
 
     def _stop_recording(self):
         with self._lock:
@@ -154,7 +184,7 @@ class Scribob:
                     winsound.Beep(660, 60)
                 except Exception:
                     pass
-            self._status("⚙️ TRANSCRIPTION")
+            self._set_state(status.TRANSCRIBING)
             threading.Thread(
                 target=self._transcribe_worker,
                 args=(audio,),
@@ -165,7 +195,7 @@ class Scribob:
             log.exception("Erreur arrêt audio: %s", exc)
             with self._lock:
                 self._stopping = False
-            self._status("ERREUR")
+            self._flash_error()
 
     def _transcribe_worker(self, audio):
         try:
@@ -190,7 +220,7 @@ class Scribob:
                 raw_text = text
 
                 if self.config.get("postprocess_enabled"):
-                    self._status("🧠 POST-TRAITEMENT")
+                    self._set_state(status.POSTPROCESSING)
                     processed = self.postprocessor.process(text)
                     if processed != text:
                         log.info("Post-traitement : %s", processed)
@@ -204,8 +234,7 @@ class Scribob:
                         pass
 
                 self.history.add(text, raw_text=raw_text)
-                self.tray.refresh_menu()
-                self.history_window.refresh()
+                self.panel.notify_history()
                 inject_text(
                     text,
                     prepend_space=self.config.get("prepend_space", False),
@@ -215,12 +244,12 @@ class Scribob:
         except Exception as exc:
             log.exception("Erreur transcription: %s", exc)
             print(f"Erreur transcription : {exc}")
-            self._status("ERREUR")
+            self._set_state(status.ERROR)
             time.sleep(1)
         finally:
             with self._lock:
                 self._stopping = False
-            self._status("PRÊT")
+            self._set_state(status.READY if self._enabled else status.DISABLED)
 
     def _enforce_timeout(self):
         with self._lock:
@@ -230,29 +259,46 @@ class Scribob:
             log.warning("Durée maximale atteinte")
             self._stop_recording()
 
-    def _status(self, text):
-        self.tray.set_title(text)
-        if text == "PRÊT":
-            self.overlay.hide()
+    def _flash_error(self):
+        self._set_state(status.ERROR)
+
+        def settle():
+            time.sleep(1.5)
+            if self.state == status.ERROR:
+                self._set_state(status.READY if self._enabled else status.DISABLED)
+
+        threading.Thread(target=settle, daemon=True).start()
+
+    def _set_state(self, state):
+        self.state = state
+        self.tray.set_state(state)
+        if state in status.OVERLAY_STATES:
+            self.overlay.show(state)
         else:
-            self.overlay.show(text)
+            self.overlay.hide()
+        self.panel.notify_state()
 
-    def open_settings(self):
-        self.settings.open()
+    def _wait_until_idle(self):
+        while True:
+            with self._lock:
+                if not self._recording and not self._stopping:
+                    return
+            time.sleep(0.2)
 
-    def open_history(self):
-        self.history_window.open()
+    # --- Panel actions ---------------------------------------------------------------------
 
-    def _copy_to_clipboard(self, text):
+    def toggle_panel(self):
+        self.panel.toggle()
+
+    def copy_to_clipboard(self, text):
         try:
             pyperclip.copy(text)
         except Exception as exc:
             log.exception("Impossible de copier dans le presse-papiers: %s", exc)
 
-    def _clear_history(self):
+    def clear_history(self):
         self.history.clear()
-        self.tray.refresh_menu()
-        self.history_window.refresh()
+        self.panel.notify_history()
 
     def toggle_enabled(self):
         if self._enabled:
@@ -267,9 +313,7 @@ class Scribob:
             self._stop_recording()
 
         self._enabled = False
-        self.tray.set_title("Désactivé")
-        self.overlay.hide()
-        self.tray.refresh_menu()
+        self._set_state(status.DISABLED)
         log.info("Application désactivée")
 
         def worker():
@@ -287,8 +331,7 @@ class Scribob:
 
     def _enable(self):
         self._enabled = True
-        self.tray.set_title("Chargement…")
-        self.tray.refresh_menu()
+        self._set_state(status.LOADING)
         log.info("Application réactivée; rechargement des modèles")
 
         def worker():
@@ -296,19 +339,62 @@ class Scribob:
                 self.transcriber.load()
             except Exception as exc:
                 log.exception("Impossible de recharger Whisper: %s", exc)
-            self._status("PRÊT")
+            if self.state == status.LOADING:
+                self._set_state(status.READY if self._enabled else status.DISABLED)
 
         threading.Thread(target=worker, daemon=True, name="Reload").start()
+
+    # --- Configuration -------------------------------------------------------------------------
+
+    def update_config(self, changes):
+        """Save `changes` to config.json and apply them right away."""
+        new = dict(self.config)
+        new.update(changes)
+        config_path().write_text(
+            json.dumps(new, ensure_ascii=False, indent=2), encoding="utf-8",
+        )
+        self.apply_config(new)
+        if "autostart" in changes:
+            set_autostart(bool(new.get("autostart")))
 
     def apply_config(self, new_config):
         self.config = new_config
         self._mode = new_config.get("mode", "push_to_talk")
+        self._hotkey = hotkey.normalize(new_config.get("hotkey"))
+        self._parts = hotkey.parse(self._hotkey)
+        self._max_seconds = float(new_config.get("max_recording_seconds", 180))
+        self.recorder.microphone = new_config.get("microphone")
+        self.recorder.max_seconds = self._max_seconds
         self.overlay.enabled = bool(new_config.get("overlay", True))
+        if not self.overlay.enabled:
+            self.overlay.hide()
         self.postprocessor.config = new_config
-        log.info("Configuration enregistrée; redémarrage recommandé")
+        if self.transcriber.reconfigure(new_config):
+            self._reload_whisper()
+        log.info("Configuration appliquée")
+
+    def _reload_whisper(self):
+        """Swap in a newly selected Whisper model, once no dictation is running."""
+
+        def worker():
+            with self._reload_lock:
+                self._wait_until_idle()
+                self.transcriber.unload()
+                if not self._enabled:
+                    return  # loaded on re-enable
+                self._set_state(status.LOADING)
+                try:
+                    self.transcriber.load()
+                except Exception as exc:
+                    log.exception("Impossible de charger le modèle Whisper: %s", exc)
+                if self.state == status.LOADING:
+                    self._set_state(status.READY if self._enabled else status.DISABLED)
+
+        threading.Thread(target=worker, daemon=True, name="ReloadWhisper").start()
 
     def quit(self):
         try:
+            self.cancel_hotkey_capture()
             with self._lock:
                 active = self._recording
                 self._recording = False
@@ -316,6 +402,6 @@ class Scribob:
                 self.recorder.stop()
         finally:
             self.overlay.destroy()
-            self.tkroot.run(self.history_window.persist_geometry)
             self.tkroot.shutdown()
             log.info("Application arrêtée")
+            self.tray.stop()

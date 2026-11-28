@@ -7,10 +7,11 @@ from paths import icon_tk_path
 class TkRoot:
     """Owns the single persistent Tk root, running on its own thread.
 
-    Every window in the app (Settings, History) opens as a Toplevel against
-    this one root instead of creating its own tk.Tk(). Running more than one
-    Tk() across threads is undefined behavior in Tcl/Tk (StringVars can
-    silently bind to the wrong interpreter), so the root must be shared.
+    The panel opens as a Toplevel against this one root instead of creating
+    its own tk.Tk(). Running more than one Tk() across threads is undefined
+    behavior in Tcl/Tk (StringVars can silently bind to the wrong
+    interpreter), so the root must be shared. (The overlay is the one
+    exception: it owns a separate, variable-free Tk on its own thread.)
     """
 
     def __init__(self):

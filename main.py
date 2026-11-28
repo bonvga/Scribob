@@ -54,6 +54,9 @@ if __name__ == "__main__":
         raise SystemExit(0)
 
     try:
+        from theme import enable_dpi_awareness
+
+        enable_dpi_awareness()
         setup_cuda_dlls()
         from app import Scribob
         config = load_config()

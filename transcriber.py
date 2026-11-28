@@ -14,21 +14,44 @@ setup_cuda_dlls()
 from faster_whisper import WhisperModel  # noqa: E402
 
 
+def _wanted(config):
+    return (
+        config.get("model", "large-v3-turbo"),
+        config.get("device", "cuda"),
+        config.get("compute_type", "float16"),
+    )
+
+
 class Transcriber:
     def __init__(self, config):
-        self.model_name = config.get("model", "large-v3-turbo")
-        self.device = config.get("device", "cuda")
-        self.compute_type = config.get("compute_type", "float16")
+        self._wanted = _wanted(config)
+        self.model_name, self.device, self.compute_type = self._wanted
         self.beam_size = int(config.get("beam_size", 5))
         self._lock = threading.Lock()
         self.model = None
         self.load()
+
+    def reconfigure(self, config):
+        """Take new settings into account.
+
+        Returns True when the model itself changed: the caller then unloads
+        and reloads it, once no transcription is running.
+        """
+        self.beam_size = int(config.get("beam_size", 5))
+        wanted = _wanted(config)
+        if wanted == self._wanted:
+            return False
+        self._wanted = wanted
+        return True
 
     def load(self):
         """Load the Whisper model if it isn't already in memory. Blocking."""
         with self._lock:
             if self.model is not None:
                 return
+            # Start from the configured device each time, so a past fallback
+            # to CPU doesn't stick once CUDA works again.
+            self.model_name, self.device, self.compute_type = self._wanted
             download_root = str(models_dir())
 
             print(
@@ -72,13 +95,17 @@ class Transcriber:
             log.info("Modèle Whisper déchargé")
 
     def transcribe(self, audio, language="fr", initial_prompt=None, hotwords=None):
-        if self.model is None:
+        # Hold our own reference: a concurrent unload() must not pull the
+        # model out from under this transcription.
+        model = self.model
+        if model is None:
             self.load()
+            model = self.model
 
         path = Path(tempfile.mkstemp(suffix=".wav")[1])
         try:
             sf.write(str(path), audio, 16000, subtype="PCM_16")
-            segments, _ = self.model.transcribe(
+            segments, _ = model.transcribe(
                 str(path),
                 language=language or None,
                 vad_filter=True,

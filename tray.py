@@ -1,123 +1,81 @@
-from datetime import datetime
+import ctypes
 
 import pystray
-from PIL import Image
+from PIL import Image, ImageDraw
 
+import status
 from paths import logo_path
 from version import get_version
 
-MAX_PREVIEW_LENGTH = 40
+_WM_LBUTTONUP = 0x0202
+_WM_RBUTTONUP = 0x0205
 
 
-def _icon_class(on_left_click):
-    """pystray.Icon, patched so a left click opens our history window.
+def _icon_class(on_click):
+    """pystray.Icon where any click opens the Scribob panel.
 
-    By default pystray only pops the context menu on right click; a left
-    click merely activates a "default" menu item, and since none of ours is
-    marked default, it would otherwise do nothing. Right click keeps popping
-    the context menu as pystray handles it natively.
+    There is deliberately no context menu: everything the old right-click
+    menu offered lives in the panel, so both buttons lead to the same place.
     """
 
-    class LeftClickIcon(pystray.Icon):
+    class PanelIcon(pystray.Icon):
         def __call__(self):
-            on_left_click()
+            on_click()
 
-    return LeftClickIcon
+        def _on_notify(self, wparam, lparam):
+            if lparam in (_WM_LBUTTONUP, _WM_RBUTTONUP):
+                # Make our process the foreground one, so the panel is
+                # allowed to take focus (and to hide again when it loses it).
+                try:
+                    ctypes.windll.user32.SetForegroundWindow(self._hwnd)
+                except Exception:
+                    pass
+                on_click()
+
+    return PanelIcon
 
 
 class Tray:
-    def __init__(self, callbacks):
-        self.callbacks = callbacks
+    def __init__(self, on_click):
         self._label = f"Scribob v{get_version()}"
-        try:
-            self.icon = _icon_class(self.callbacks["open_history"])(
-                "Scribob",
-                self._icon_image(),
-                self._label,
-                menu=pystray.Menu(self._menu_items),
-            )
-        except Exception:
-            self.icon = pystray.Icon(
-                "Scribob",
-                self._icon_image(),
-                self._label,
-                menu=pystray.Menu(self._menu_items),
-            )
+        self._images = self._build_images()
+        self._current = self._images["normal"]
+        self.icon = _icon_class(on_click)("Scribob", self._current, self._label)
 
     @staticmethod
-    def _icon_image():
-        return Image.open(logo_path()).convert("RGBA").resize((64, 64), Image.LANCZOS)
+    def _build_images():
+        base = Image.open(logo_path()).convert("RGBA").resize((64, 64), Image.LANCZOS)
+
+        paused = base.convert("LA").convert("RGBA")
+        paused.putalpha(base.getchannel("A").point(lambda a: int(a * 0.5)))
+
+        listening = base.copy()
+        draw = ImageDraw.Draw(listening)
+        draw.ellipse((38, 38, 63, 63), fill=(255, 255, 255, 255))
+        draw.ellipse((42, 42, 59, 59), fill=(220, 53, 56, 255))
+
+        return {"normal": base, "paused": paused, "listening": listening}
 
     def run(self):
         self.icon.run()
 
-    def set_title(self, status):
+    def stop(self):
         try:
-            self.icon.title = f"{self._label} — {status}"
+            self.icon.stop()
         except Exception:
             pass
 
-    def refresh_menu(self):
+    def set_state(self, state):
+        if state == status.DISABLED:
+            image = self._images["paused"]
+        elif state == status.LISTENING:
+            image = self._images["listening"]
+        else:
+            image = self._images["normal"]
         try:
-            self.icon.update_menu()
+            self.icon.title = f"{self._label} — {status.LABELS.get(state, state)}"
+            if image is not self._current:
+                self._current = image
+                self.icon.icon = image
         except Exception:
             pass
-
-    def _menu_items(self):
-        yield pystray.MenuItem(self._label, self._noop, enabled=False)
-        yield pystray.Menu.SEPARATOR
-
-        enabled = self.callbacks["is_enabled"]()
-        status = "🎙️ Prêt" if enabled else "⏸️ Désactivé"
-        yield pystray.MenuItem(status, self._noop, enabled=False)
-
-        toggle_label = "Désactiver la transcription" if enabled else "Activer la transcription"
-        yield pystray.MenuItem(toggle_label, self._toggle_enabled)
-        yield pystray.Menu.SEPARATOR
-
-        if enabled:
-            entries = self.callbacks["get_history"]()
-            for entry in entries:
-                yield pystray.MenuItem(
-                    self._format_label(entry), self._copy_handler(entry["text"])
-                )
-            if entries:
-                yield pystray.Menu.SEPARATOR
-                yield pystray.MenuItem("Vider l'historique", self._clear_history)
-                yield pystray.Menu.SEPARATOR
-
-        yield pystray.MenuItem("Paramètres…", self._settings)
-        yield pystray.MenuItem("Quitter", self._quit)
-
-    @staticmethod
-    def _format_label(entry):
-        try:
-            stamp = datetime.fromisoformat(entry["timestamp"]).strftime("%H:%M:%S")
-        except Exception:
-            stamp = "??:??:??"
-        preview = " ".join(entry["text"].split())
-        if len(preview) > MAX_PREVIEW_LENGTH:
-            preview = preview[:MAX_PREVIEW_LENGTH].rstrip() + "…"
-        return f"{stamp}  {preview}".replace("&", "&&")
-
-    def _copy_handler(self, text):
-        def handler(icon, item):
-            self.callbacks["copy"](text)
-
-        return handler
-
-    def _clear_history(self, icon, item):
-        self.callbacks["clear_history"]()
-
-    def _noop(self, icon, item):
-        pass
-
-    def _toggle_enabled(self, icon, item):
-        self.callbacks["toggle_enabled"]()
-
-    def _settings(self, icon, item):
-        self.callbacks["settings"]()
-
-    def _quit(self, icon, item):
-        self.callbacks["quit"]()
-        icon.stop()
