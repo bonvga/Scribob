@@ -54,10 +54,8 @@ class Transcriber:
             self.model_name, self.device, self.compute_type = self._wanted
             download_root = str(models_dir())
 
-            print(
-                f"Chargement de Whisper: "
-                f"{self.model_name} / {self.device} / {self.compute_type}"
-            )
+            log.info("Chargement de Whisper : %s / %s / %s",
+                     self.model_name, self.device, self.compute_type)
 
             try:
                 self.model = WhisperModel(
@@ -66,9 +64,11 @@ class Transcriber:
                     compute_type=self.compute_type,
                     download_root=download_root,
                 )
-            except Exception:
+            except Exception as exc:
                 if self.device == "cuda":
-                    print("CUDA indisponible. Repli automatique sur CPU.")
+                    # Several times slower: worth a trace with the real cause.
+                    log.warning("Whisper ne peut pas utiliser la carte graphique (%s) : "
+                                "repli sur le processeur.", exc, exc_info=True)
                     self.device = "cpu"
                     self.compute_type = "int8"
                     self.model = WhisperModel(
@@ -79,7 +79,7 @@ class Transcriber:
                     )
                 else:
                     raise
-            log.info("Modèle Whisper chargé")
+            log.info("Modèle Whisper chargé (%s, %s)", self.device, self.compute_type)
 
     @property
     def is_loaded(self):

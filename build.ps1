@@ -60,6 +60,9 @@ Set-Content -Path version_generated.py -Value "VERSION = `"$version`"" -Encoding
 try {
     & $Python -m PyInstaller --noconfirm --clean Scribob.spec
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller a echoue (code $LASTEXITCODE)." }
+    # build\ is PyInstaller's scratch folder, not something to install: only
+    # dist\Scribob\ is. Kept after a failure, for its warn-Scribob.txt.
+    Remove-Item -Recurse -Force build -ErrorAction SilentlyContinue
 } finally {
     Remove-Item -Force version_generated.py -ErrorAction SilentlyContinue
 }
