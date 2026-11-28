@@ -1,57 +1,107 @@
 # Scribob
 
-Une dictée vocale Windows locale, pensée pour une NVIDIA RTX 4070 SUPER.
+Dictée vocale locale pour Windows : on maintient un raccourci, on parle, et le
+texte s'écrit dans l'application ouverte. La reconnaissance (Whisper) tourne
+sur la carte graphique du PC. Une IA locale peut mettre le texte en forme, une
+voix française peut le relire, et Home Assistant peut s'en servir pour son
+assistant vocal. Aucun texte ni aucun son ne part sur Internet.
+
+Pensée pour une NVIDIA RTX 4070 SUPER. Sans carte graphique compatible CUDA,
+Whisper se rabat sur le processeur, plus lentement.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/panel-dark.png">
+    <img src="docs/panel-light.png" width="440" alt="Le panneau Scribob ouvert sur l'onglet Réglages : état prêt, tuiles Dictée et Mise en forme IA, réglages du raccourci, du mode, du microphone et de la transcription">
+  </picture>
+</p>
 
 ## Fonctionnalités
 
-1. Pastille discrète en bas de l'écran pendant l'écoute (avec niveau du micro) et la transcription.
-2. État visible d'un coup d'œil : icône de la zone de notification grisée en pause, point rouge pendant l'écoute.
-3. Sons optionnels au début et à la fin de la capture.
-4. Un seul panneau, ouvert d'un clic sur l'icône : historique, vocabulaire et réglages, en thème clair ou sombre selon Windows.
-5. Démarrage automatique avec Windows.
-6. Raccourci global configurable.
-7. Sélection du microphone.
-8. Réglages Whisper configurables.
-9. Build `.exe` silencieux + mode push-to-talk et mode continu.
-10. Synthèse vocale française locale (Piper) : réécouter une dictée de l'historique.
-11. Serveur Wyoming optionnel : Home Assistant utilise la reconnaissance vocale
-    et la synthèse vocale de Scribob.
+### Dictée
 
-La transcription utilise `faster-whisper` + `large-v3-turbo`.
-Par défaut : CUDA + float16 + français.
-La synthèse vocale utilise [Piper](https://github.com/OHF-Voice/piper1-gpl), sur le CPU.
+- **Raccourci global**, `Ctrl+Espace` par défaut. Il fonctionne depuis
+  n'importe quelle application ; pour le changer, on tape simplement la
+  nouvelle combinaison dans les réglages.
+- **Deux modes** : *maintenir* (on parle tant que le raccourci est enfoncé) ou
+  *mains libres* (un appui pour démarrer, un second pour finir). Le silence ne
+  coupe jamais une capture.
+- **Collage automatique** dans l'application active. Le contenu du
+  presse-papiers est restauré juste après. En option, un espace est ajouté
+  avant le texte pour enchaîner plusieurs dictées dans une même phrase.
+- **Choix du microphone**, ou celui par défaut de Windows.
 
-## Installation depuis le source
+### Reconnaissance vocale
 
-Python 3.12 64 bits est supporté.
+- [faster-whisper](https://github.com/SYSTRAN/faster-whisper) avec le modèle
+  `large-v3-turbo`, en CUDA + float16. Quatre autres modèles au choix
+  (`large-v3`, `medium`, `small`, `base`), rechargés en arrière-plan sans
+  redémarrer.
+- Français par défaut ; douze autres langues, ou détection automatique.
+- **Vocabulaire personnalisé** pour les mots mal reconnus (marques, noms
+  propres, acronymes) : le mot est suggéré à Whisper, et ses variantes
+  entendues sont remplacées par lui, ex. `Adyen` ← `ADN, adienne`.
+- Réglages avancés : beam size, et prompt initial pour orienter la
+  ponctuation et le style.
 
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe main.py
-```
+### Mise en forme par IA (facultative)
 
-Pas besoin d'activer le venv si PowerShell bloque `Activate.ps1`.
+- Un modèle local, [Qwen2.5 3B Instruct](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF)
+  (≈ 2 Go, téléchargé depuis les réglages), retravaille chaque dictée avant
+  qu'elle soit collée.
+- Quatre styles : **résumé essentiel** (retire le blabla), **reformulation
+  propre** (rien de supprimé), **compte-rendu structuré** et **traduction en
+  anglais**.
+- Le texte dicté est traité comme une donnée, jamais comme une consigne : une
+  question dictée reste une question, sans réponse, et une instruction dictée
+  n'est pas exécutée.
+- Une dictée de l'historique peut être retraitée avec un autre style ou une
+  consigne libre.
 
-Activer le hook Git qui incrémente automatiquement le numéro de version
-(fichier `VERSION`) à chaque commit :
+### Historique
 
-```powershell
-git config core.hooksPath githooks
-```
+- Les 10 dernières dictées ; un clic copie le texte.
+- Le détail d'une dictée montre le texte avant et après mise en forme, et
+  permet de le copier, de l'écouter ou de le retraiter.
 
-### CUDA sous Windows
+### Synthèse vocale
 
-Les derniers CTranslate2/faster-whisper attendent CUDA 12 + cuDNN 9 pour le GPU.
-Le fichier `requirements.txt` installe les runtimes nécessaires via pip.
+- Cinq voix françaises [Piper](https://github.com/OHF-Voice/piper1-gpl)
+  (Siwis, Jessica, Pierre, Tom, Gilles), téléchargées à la demande.
+- Pour réécouter une dictée, à quatre débits, de lent à très rapide. Piper
+  tourne sur le processeur et n'occupe pas la carte graphique.
 
-## Premier lancement
+### Home Assistant
 
-Le modèle est téléchargé une seule fois depuis Hugging Face.
-Ensuite l'inférence est locale.
+- Serveur [Wyoming](https://github.com/OHF-Voice/wyoming) optionnel : Home
+  Assistant utilise Whisper et Piper de Scribob pour son assistant vocal.
+- Découverte automatique sur le réseau local (mDNS) ; un seul port pour les
+  deux services.
 
-## Contrôles par défaut
+### Intégration à Windows
+
+- **Icône dans la zone de notification** : grisée en pause, avec un point
+  rouge pendant l'écoute. Un clic ouvre le panneau, qui regroupe tout.
+- **Pastille à l'écran** pendant l'écoute (avec le niveau du micro en
+  direct), la transcription et la mise en forme. Elle ne prend jamais le
+  focus : le texte arrive bien dans la bonne fenêtre.
+- **Sons** au début et à la fin de l'écoute, et quand le texte est prêt ;
+  chacun se désactive séparément.
+- **Pause en un clic** : les modèles sont libérés de la mémoire et rechargés à
+  la reprise.
+- Thème clair ou sombre selon Windows, démarrage avec Windows, une seule
+  instance à la fois.
+- **Exécutable portable** : un dossier à copier, sans installation.
+
+## Utilisation
+
+### Premier lancement
+
+Le modèle Whisper est téléchargé une seule fois depuis Hugging Face ; ensuite
+tout tourne en local. Le modèle de mise en forme IA et les voix ne sont
+téléchargés que si on les demande, depuis les réglages.
+
+### Dicter
 
 `Ctrl+Espace` en mode **maintenir** :
 - appuyer = début de capture
@@ -61,13 +111,15 @@ En mode **mains libres** :
 - appuyer = début
 - rappuyer = fin
 
-Le silence ne coupe jamais une capture.
+Le silence ne coupe jamais une capture. Une capture est plafonnée à 3 minutes
+d'audio.
 
-## Configuration
+### Le panneau
 
 Un clic (gauche ou droit) sur l'icône de la zone de notification ouvre le
 panneau Scribob au-dessus de l'horloge. Il se referme dès qu'on clique
-ailleurs, avec `Échap` ou d'un nouveau clic sur l'icône.
+ailleurs, avec `Échap` ou d'un nouveau clic sur l'icône. `Ctrl+1` à `Ctrl+3`
+(ou `Ctrl+Tab`) passent d'un onglet à l'autre.
 
 - **En-tête** : état courant et raccourci à utiliser.
 - **Tuiles d'accès rapide** : un clic met la **dictée** en pause (les modèles
@@ -76,21 +128,57 @@ ailleurs, avec `Échap` ou d'un nouveau clic sur l'icône.
 - **Historique** : les dernières dictées ; un clic copie le texte. `Détails`
   affiche le texte avant/après mise en forme IA, permet de l'écouter (`Écouter`,
   un second clic arrête la lecture) et de le retraiter avec un autre style ou
-  une consigne libre. `Tout effacer` demande confirmation.
-- **Vocabulaire** : termes mal reconnus (marques, acronymes) et leurs variantes,
-  ex. `Adyen` ← `ADN, adienne`. Le terme est suggéré à Whisper, et chaque
-  variante trouvée dans la transcription est remplacée par le terme avant le
-  post-traitement.
-- **Réglages** : raccourci (capturé au clavier), mode maintenir / mains libres,
-  microphone, langue, modèle Whisper, mise en forme IA (activation, style,
-  téléchargement du modèle), synthèse vocale (voix, téléchargement, débit,
-  essai), Home Assistant (serveur Wyoming, découverte automatique, port),
-  indicateur à l'écran, sons, espace avant le texte, démarrage avec Windows,
-  et en avancé beam size et prompt initial.
+  une consigne libre. Le résultat d'un retraitement n'est pas collé : on le
+  copie où l'on veut. `Tout effacer` demande confirmation.
+- **Vocabulaire** : termes mal reconnus et leurs variantes. Le terme est
+  suggéré à Whisper, et chaque variante trouvée dans la transcription est
+  remplacée par le terme avant la mise en forme IA. Un terme sans variante aide
+  seulement la reconnaissance. Éviter les variantes qui sont aussi des mots
+  courants : elles seraient remplacées partout.
+- **Réglages** : voir ci-dessous.
+
+En bas du panneau : la version et `Quitter Scribob`.
+
+### Réglages
+
+| Section | Réglages |
+| --- | --- |
+| Dictée | raccourci (capturé au clavier), mode maintenir / mains libres, microphone |
+| Transcription | langue parlée, modèle Whisper (avec son état : chargé, sur CUDA ou CPU) |
+| Mise en forme par IA | activation, style, téléchargement du modèle |
+| Synthèse vocale | voix, téléchargement, débit, essai de la voix |
+| Home Assistant | serveur Wyoming, état de la connexion, découverte automatique, port |
+| Pendant la dictée | indicateur à l'écran, son au début, à la fin, quand le texte est prêt |
+| Général | espace avant le texte, démarrage avec Windows |
+| Avancé | beam size, prompt initial |
 
 Les réglages sont enregistrés et appliqués immédiatement, sans redémarrage
 (un changement de modèle Whisper le recharge en arrière-plan).
-`Quitter Scribob` se trouve en bas du panneau.
+
+<details>
+<summary>Voir la page Réglages en entier</summary>
+<br>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/settings-dark.png">
+    <img src="docs/settings-light.png" width="440" alt="La page Réglages complète : Dictée, Transcription, Mise en forme par IA, Synthèse vocale, Home Assistant, Pendant la dictée, Général et Avancé">
+  </picture>
+</p>
+</details>
+
+#### Réglages accessibles uniquement dans `config.json`
+
+`config.json` se trouve à côté de l'exécutable. Quitter Scribob avant de le
+modifier : il n'est lu qu'au démarrage, et réécrit à chaque réglage changé
+dans le panneau.
+
+- `device` (`cuda` ou `cpu`) et `compute_type` (`float16`, `int8`…) : où et
+  avec quelle précision tourne Whisper.
+- `max_recording_seconds` : durée maximale d'une capture (180 par défaut).
+- `postprocess_presets` : remplace la consigne d'un style de mise en forme
+  (`resume`, `propre`, `compte_rendu`, `traduction_en`). Le texte fourni
+  remplace toute la consigne, y compris le garde-fou contre les instructions
+  dictées : le reprendre depuis `postprocessor.py` au besoin.
 
 ## Synthèse vocale
 
@@ -123,6 +211,42 @@ Seules les voix déjà téléchargées sont proposées : après en avoir téléc
 une nouvelle, recharger l'intégration Wyoming dans Home Assistant. Le serveur
 reste actif quand la dictée est en pause ; les modèles libérés sont alors
 rechargés à la première requête, qui prend quelques secondes de plus.
+
+## Confidentialité et réseau
+
+Le code source et l'application sont locaux. Le trafic réseau prévu se limite
+au téléchargement initial des modèles (Whisper, et à la demande le modèle de
+mise en forme IA et les voix Piper).
+
+Si le serveur Wyoming est activé, Scribob écoute en plus sur le réseau local
+(port `10300` par défaut) et s'y annonce en mDNS. Le protocole Wyoming n'a pas
+d'authentification : tout appareil du réseau local peut alors faire transcrire
+de l'audio ou synthétiser du texte. Ne l'activer que sur un réseau de confiance.
+
+## Installation depuis le source
+
+Python 3.12 64 bits est supporté.
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py
+```
+
+Pas besoin d'activer le venv si PowerShell bloque `Activate.ps1`.
+
+Activer le hook Git qui incrémente automatiquement le numéro de version
+(fichier `VERSION`) à chaque commit :
+
+```powershell
+git config core.hooksPath githooks
+```
+
+### CUDA sous Windows
+
+Les derniers CTranslate2/faster-whisper attendent CUDA 12 + cuDNN 9 pour le GPU.
+Le fichier `requirements.txt` installe les runtimes nécessaires via pip.
 
 ## Créer l'exécutable
 
@@ -157,35 +281,9 @@ un runtime hook appliqué avant le chargement de CTranslate2, et seulement les
 données utiles (ni sources Python, ni en-têtes C, ni données Tcl/Tk ou espeak-ng
 inutilisées).
 
-## Important
-
-Le code source et l'application sont locaux. Le trafic réseau prévu se limite
-au téléchargement initial des modèles (Whisper, et à la demande le modèle de
-mise en forme IA et les voix Piper).
-
-Si le serveur Wyoming est activé, Scribob écoute en plus sur le réseau local
-(port `10300` par défaut) et s'y annonce en mDNS. Le protocole Wyoming n'a pas
-d'authentification : tout appareil du réseau local peut alors faire transcrire
-de l'audio ou synthétiser du texte. Ne l'activer que sur un réseau de confiance.
-
 Le projet n'est pas signé numériquement. Windows Defender/SmartScreen peut afficher un avertissement au premier lancement d'un exécutable construit localement.
 
-
-## Dépannage
-
-Si l'application ne démarre pas correctement, le fichier `Scribob.log`
-est créé à côté de l'exécutable.
-
-`diagnose.bat` affiche les versions Python/CTranslate2, les DLL CUDA trouvées
-et les microphones détectés.
-
-Pour une installation portable, garder `Scribob.exe` et `_internal\` dans le
-même dossier. Le premier lancement crée `config.json` (vos réglages, non
-versionné) à partir des réglages par défaut embarqués (`config.default.json`),
-et peut télécharger le modèle.
-
-
-## Pourquoi ce format ?
+### Pourquoi ce format ?
 
 PyInstaller `--onefile` compresse les bibliothèques dans l'EXE puis les
 décompresse dans un dossier temporaire au démarrage. Pour une application
@@ -196,6 +294,22 @@ d'extraction à chaque lancement.
 support à l'extérieur de l'EXE. C'est le format portable retenu pour
 Scribob.
 
+## Dépannage
+
+Si l'application ne démarre pas correctement, le fichier `Scribob.log`
+est créé à côté de l'exécutable.
+
+`diagnose.bat` affiche les versions Python/CTranslate2, les DLL CUDA trouvées
+et les microphones détectés.
+
+Le réglage **Modèle de reconnaissance** indique si Whisper tourne sur la carte
+graphique (`CUDA`) ou s'est rabattu sur le processeur (`CPU`) ; la raison du
+repli est notée dans `Scribob.log`.
+
+Pour une installation portable, garder `Scribob.exe` et `_internal\` dans le
+même dossier. Le premier lancement crée `config.json` (vos réglages, non
+versionné) à partir des réglages par défaut embarqués (`config.default.json`),
+et peut télécharger le modèle.
 
 ## Licence
 
