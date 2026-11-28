@@ -18,12 +18,13 @@ from page_history import HistoryPage
 from page_settings import SettingsPage
 from page_vocabulary import VocabularyPage
 from paths import logo_path
-from theme import Theme, round_window_corners, system_prefers_dark, work_area
+from postprocessor import PRESET_LABELS
+from theme import ICONS, Theme, round_window_corners, system_prefers_dark, work_area
 from version import get_version
-from widgets import Switch, autowrap, divider, install_wheel_routing
+from widgets import QuickToggle, autowrap, divider, install_wheel_routing
 
 WIDTH = 440
-HEIGHT = 680
+HEIGHT = 720
 MARGIN = 12
 
 TABS = (
@@ -192,6 +193,7 @@ class Panel:
             return
         for page in self.pages.values():
             page.tick()
+        self._ai_tile.render()  # the AI model may have finished downloading
         self._poll_job = self.win.after(1000, self._poll)
 
     # --- Build ---------------------------------------------------------------------
@@ -220,6 +222,7 @@ class Panel:
         self.shell = shell
 
         self._build_header(shell)
+        self._build_quick_toggles(shell)
         self._build_tabs(shell)
         self._build_footer(shell)
 
@@ -249,13 +252,8 @@ class Panel:
         self._logo = ImageTk.PhotoImage(logo, master=self.win)
         tk.Label(header, image=self._logo, bg=c["bg"]).pack(side="left")
 
-        self._enabled_var = tk.BooleanVar(master=self.win, value=self.app.enabled)
-        Switch(
-            header, theme, self._enabled_var, command=self._on_switch, bg=c["bg"],
-        ).pack(side="right")
-
         texts = tk.Frame(header, bg=c["bg"])
-        texts.pack(side="left", fill="x", expand=True, padx=(px(10), px(10)))
+        texts.pack(side="left", fill="x", expand=True, padx=(px(10), 0))
         tk.Label(
             texts, text="Scribob", font=f["title"], fg=c["text"], bg=c["bg"], anchor="w",
         ).pack(fill="x")
@@ -268,6 +266,59 @@ class Panel:
             justify="left",
         ))
         self._status_text.pack(side="left", fill="x", expand=True, padx=(px(4), 0))
+
+    def _build_quick_toggles(self, parent):
+        """The two things worth flipping in one click: dictation and AI."""
+        theme = self.theme
+        px = theme.px
+        row = tk.Frame(parent, bg=theme.c["bg"])
+        row.pack(fill="x", padx=px(16), pady=(0, px(12)))
+        row.columnconfigure((0, 1), weight=1, uniform="tiles")
+
+        self._enabled_var = tk.BooleanVar(master=self.win, value=self.app.enabled)
+        self._dictation_tile = QuickToggle(
+            row, theme, ICONS["mic"], "Dictée", self._enabled_var,
+            command=self._on_switch,
+            subtitle=lambda: "Activée" if self._enabled_var.get() else "En pause",
+        )
+        self._dictation_tile.grid(row=0, column=0, sticky="nsew", padx=(0, px(4)))
+
+        # Shared with the switch in Réglages, so both always agree.
+        self.ai_var = tk.BooleanVar(
+            master=self.win, value=bool(self.app.config.get("postprocess_enabled", False)))
+        self._ai_tile = QuickToggle(
+            row, theme, theme.ai_icon, "Mise en forme IA", self.ai_var,
+            command=self._on_ai_toggle, subtitle=self._ai_subtitle,
+        )
+        self._ai_tile.grid(row=0, column=1, sticky="nsew", padx=(px(4), 0))
+
+    def _ai_subtitle(self):
+        if not self.ai_var.get():
+            return "Désactivée"
+        if not self.app.postprocessor.is_model_available():
+            return "Modèle à télécharger"
+        key = self.app.config.get("postprocess_preset", "resume")
+        label = PRESET_LABELS.get(key, next(iter(PRESET_LABELS.values())))
+        return label.split(" (")[0]
+
+    def _on_ai_toggle(self):
+        enabled = self.ai_var.get()
+        try:
+            self.app.update_config({"postprocess_enabled": enabled})
+        except Exception:
+            self.ai_var.set(not enabled)
+            self.flash("Échec de l'enregistrement (voir Scribob.log)", error=True)
+            return
+        if enabled and not self.app.postprocessor.is_model_available():
+            self.open_settings("ai")
+            self.flash("Téléchargez le modèle IA pour l'utiliser", error=True)
+        else:
+            self.flash("Mise en forme IA activée" if enabled else "Mise en forme IA désactivée")
+
+    def config_changed(self):
+        """A page saved settings: refresh what summarizes them up top."""
+        self._refresh_state()
+        self._ai_tile.render()
 
     def _build_tabs(self, parent):
         theme = self.theme

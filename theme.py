@@ -163,6 +163,8 @@ class Theme:
         semibold = _pick(families, "Segoe UI Variable Text Semibold", "Segoe UI Semibold")
         display = _pick(families, "Segoe UI Variable Display Semib", "Segoe UI Semibold")
         icons = _pick(families, "Segoe Fluent Icons", "Segoe MDL2 Assets")
+        # Sparkles only exist in the Windows 11 icon font; Windows 10 gets a bolt.
+        self.ai_icon = "" if icons == "Segoe Fluent Icons" else ""
 
         def font(family, size):
             return tkfont.Font(root=root, family=family, size=size)
@@ -178,6 +180,7 @@ class Theme:
             "badge": font(semibold, 8),
             "keycap": font(semibold, 9),
             "icon": font(icons, 10),
+            "icon_tile": font(icons, 13),
             "icon_small": font(icons, 8),
             "icon_large": font(icons, 28),
         }

@@ -229,6 +229,103 @@ class Switch(tk.Label):
         return ImageTk.PhotoImage(img, master=self.theme.root)
 
 
+class QuickToggle(tk.Frame):
+    """A Windows 11 quick-settings tile: icon, title and state, click to toggle.
+
+    `subtitle` is a callable returning the second line, so it can reflect more
+    than on/off (e.g. the selected style).
+    """
+
+    def __init__(self, master, theme, icon, title, variable, command, subtitle):
+        super().__init__(master, highlightthickness=1, cursor="hand2", takefocus=1)
+        px, f = theme.px, theme.fonts
+        self.theme = theme
+        self.variable = variable
+        self.command = command
+        self._subtitle = subtitle
+        self._hover = False
+
+        self._icon = tk.Label(self, text=icon, font=f["icon_tile"])
+        self._icon.pack(side="left", padx=(px(12), px(10)))
+        texts = tk.Frame(self)
+        texts.pack(side="left", fill="x", expand=True, pady=px(9), padx=(0, px(8)))
+        self._title = tk.Label(texts, text=title, font=f["strong"], anchor="w")
+        self._title.pack(fill="x")
+        self._sub = tk.Label(texts, font=f["small"], anchor="w")
+        self._sub.pack(fill="x")
+        self._texts = texts
+
+        for widget in (self, self._icon, texts, self._title, self._sub):
+            widget.bind("<Button-1>", self._toggle)
+            widget.bind("<Enter>", self._on_enter)
+            widget.bind("<Leave>", self._on_leave)
+        self.bind("<space>", self._toggle)
+        self.bind("<Return>", self._toggle)
+        self.bind("<FocusIn>", lambda e: self.render(), add="+")
+        self.bind("<FocusOut>", lambda e: self.render(), add="+")
+        self.bind("<Configure>", lambda e: self.render(), add="+")  # re-fit subtitle
+        self._trace = variable.trace_add("write", lambda *a: self.render())
+        self.bind("<Destroy>", self._untrace, add="+")
+        self.render()
+
+    def _untrace(self, event):
+        if event.widget is self:
+            try:
+                self.variable.trace_remove("write", self._trace)
+            except Exception:
+                pass
+
+    def _toggle(self, event=None):
+        self.variable.set(not self.variable.get())
+        self.command()
+        return "break"
+
+    def _on_enter(self, event):
+        if not self._hover:
+            self._hover = True
+            self.render()
+
+    def _on_leave(self, event):
+        def check():
+            try:
+                x, y = self.winfo_pointerxy()
+                inside = self.winfo_containing(x, y)
+            except Exception:
+                inside = None
+            while inside is not None and inside is not self:
+                inside = getattr(inside, "master", None)
+            if inside is None and self._hover:
+                self._hover = False
+                self.render()
+
+        self.after(15, check)
+
+    def render(self):
+        c = self.theme.c
+        try:
+            focused = self.focus_get() is self
+        except (KeyError, tk.TclError):
+            focused = False
+        if self.variable.get():
+            bg = c["accent_hover"] if self._hover else c["accent"]
+            fg = sub_fg = c["on_accent"]
+            border = c["text"] if focused else bg
+        else:
+            bg = c["surface_hover"] if self._hover else c["surface"]
+            fg, sub_fg = c["text"], c["text_muted"]
+            border = c["accent"] if focused else c["border_strong"]
+        for widget in (self, self._icon, self._texts, self._title, self._sub):
+            widget.configure(bg=bg)
+        self._icon.configure(fg=fg)
+        self._title.configure(fg=fg)
+        width = self.winfo_width() - self._icon.winfo_reqwidth() - self.theme.px(34)
+        text = self._subtitle()
+        if width > 20:
+            text = clamp_text(text, self.theme.fonts["small"], width, 1)
+        self._sub.configure(fg=sub_fg, text=text)
+        self.configure(highlightbackground=border, highlightcolor=border)
+
+
 # --- Small building blocks -----------------------------------------------------------
 
 

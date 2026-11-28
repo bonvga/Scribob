@@ -65,8 +65,10 @@ Un clic (gauche ou droit) sur l'icône de la zone de notification ouvre le
 panneau Scribob au-dessus de l'horloge. Il se referme dès qu'on clique
 ailleurs, avec `Échap` ou d'un nouveau clic sur l'icône.
 
-- **En-tête** : état courant, raccourci à utiliser, et interrupteur pour mettre
-  la dictée en pause (les modèles sont alors libérés de la mémoire).
+- **En-tête** : état courant et raccourci à utiliser.
+- **Tuiles d'accès rapide** : un clic met la **dictée** en pause (les modèles
+  sont alors libérés de la mémoire) ou active la **mise en forme IA** ; la tuile
+  IA affiche le style choisi.
 - **Historique** : les dernières dictées ; un clic copie le texte. `Détails`
   affiche le texte avant/après mise en forme IA et permet de le retraiter avec
   un autre style ou une consigne libre. `Tout effacer` demande confirmation.

@@ -170,9 +170,11 @@ class SettingsPage:
             desc.pack(fill="x", pady=(px(1), 0))
         return control, desc
 
-    def _switch_row(self, box, key, title, description=None, default=True):
+    def _switch_row(self, box, key, title, description=None, default=True, var=None):
         control, _ = self._row(box, title, description)
-        var = tk.BooleanVar(master=self.frame, value=bool(self.app.config.get(key, default)))
+        if var is None:
+            var = tk.BooleanVar(master=self.frame,
+                                value=bool(self.app.config.get(key, default)))
         Switch(control, self.theme, var, bg=self.theme.c["surface"],
                command=lambda: self._save({key: var.get()})).pack()
         self._vars[key] = var
@@ -266,7 +268,7 @@ class SettingsPage:
         self._switch_row(
             box, "postprocess_enabled", "Mettre en forme chaque dictée",
             "Un modèle local retravaille le texte avant de l'écrire. Rien ne quitte "
-            "votre PC.", default=False)
+            "votre PC.", var=self.panel.ai_var)
         style_control, _ = self._row(box, "Style de mise en forme", stacked=True)
         keys = list(PRESET_LABELS)
         current = config.get("postprocess_preset", "resume")
@@ -337,13 +339,13 @@ class SettingsPage:
             self.panel.flash("Échec de l'enregistrement (voir Scribob.log)", error=True)
             return False
         self.panel.flash(message)
+        self.panel.config_changed()
         return True
 
     def _on_mode(self):
         mode = self._mode.get()
         self._mode_desc.configure(text=MODE_HINTS.get(mode, ""))
         self._save({"mode": mode})
-        self.panel.notify_state()
 
     def _on_microphone(self, label):
         for index, name in self._microphones:
@@ -441,7 +443,6 @@ class SettingsPage:
                 self._show_hotkey_error(error)
             else:
                 self._save({"hotkey": "+".join(parts)}, "Raccourci enregistré")
-                self.panel.notify_state()
         self._render_hotkey()
 
     def _show_hotkey_error(self, message):
@@ -549,5 +550,6 @@ class SettingsPage:
             if not error:
                 self.panel.flash("Modèle IA téléchargé")
             self._refresh_ai_status()
+            self.panel.config_changed()
         except tk.TclError:
             pass
