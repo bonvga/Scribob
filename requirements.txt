@@ -1,5 +1,8 @@
 faster-whisper>=1.2.0,<2
 llama-cpp-python>=0.3.2,<1
+piper-tts>=1.8.0,<2
+wyoming>=1.11.0,<2
+zeroconf>=0.150,<1
 sounddevice>=0.5.0,<1
 soundfile>=0.13.0,<1
 numpy>=2.0,<3

@@ -10,7 +10,9 @@ import hotkey
 import status
 from logger import log
 from postprocessor import PRESET_LABELS
+from synthesizer import SAMPLE_TEXT, SPEEDS, VOICES, find_voice
 from widgets import ScrollFrame, Switch, autowrap, card, divider, keycaps
+from wyoming_server import DEFAULT_PORT, STT, local_ip
 
 DEFAULT_MIC = "Micro par défaut de Windows"
 
@@ -95,6 +97,9 @@ class SettingsPage:
         self._prompt_job = None
         self._hotkey_error_job = None
         self._microphones = []
+        self._voice_downloading = False
+        self._voice_download_error = None
+        self._ip = None
         self._build()
 
     # --- Page protocol -------------------------------------------------------------
@@ -102,15 +107,20 @@ class SettingsPage:
     def refresh(self):
         self._refresh_microphones()
         self._render_hotkey()
+        self._ip = local_ip()
+        self._port.set(str(self.app.config.get("wyoming_port") or DEFAULT_PORT))
         self.tick()
 
     def tick(self):
         self._refresh_whisper_status()
         self._refresh_ai_status()
+        self._refresh_voice_status()
+        self._refresh_wyoming_status()
 
     def on_hide(self):
         self._cancel_capture()
         self._flush_prompt()
+        self._flush_port()
 
     def on_escape(self):
         # The global hook may have already ended the capture on this very
@@ -286,6 +296,61 @@ class SettingsPage:
         self._progress = ttk.Progressbar(
             ai_control, style="Accent.Horizontal.TProgressbar", maximum=100)
 
+        # Synthèse vocale
+        box = self._section("tts", "Synthèse vocale")
+        voice_control, _ = self._row(
+            box, "Voix", "Une voix française locale (Piper) pour lire vos dictées à voix "
+                         "haute. Home Assistant peut aussi l'utiliser.", stacked=True)
+        self._voice_var, _ = self._combo(
+            voice_control, [v.label for v in VOICES],
+            find_voice(config.get("tts_voice")).label, self._on_voice)
+        line, self._voice_dot, self._voice_text = self._status_line(voice_control)
+        line.pack(fill="x", pady=(px(6), 0))
+        self._voice_download_row = tk.Frame(voice_control, bg=surface)
+        self._voice_download_button = ttk.Button(
+            self._voice_download_row, command=self._download_voice)
+        self._voice_download_button.pack(side="left")
+        self._voice_progress = ttk.Progressbar(
+            voice_control, style="Accent.Horizontal.TProgressbar", maximum=100)
+
+        speed_control, _ = self._row(box, "Débit")
+        speed = float(config.get("tts_speed", 1.0) or 1.0)
+        nearest = min(SPEEDS, key=lambda item: abs(item[0] - speed))
+        self._combo(speed_control, [label for _, label in SPEEDS], nearest[1],
+                    self._on_speed, width=12)
+
+        sample_control, _ = self._row(box, "Essayer la voix", "Lit une phrase d'exemple.")
+        self._sample_button = ttk.Button(sample_control, text="Écouter",
+                                         command=self._toggle_sample)
+        self._sample_button.pack()
+
+        # Home Assistant
+        box = self._section("wyoming", "Home Assistant")
+        self._switch_row(
+            box, "wyoming_enabled", "Serveur Wyoming",
+            "Home Assistant peut utiliser la reconnaissance vocale (Whisper) et la "
+            "synthèse vocale de Scribob, depuis votre réseau local.", default=False)
+        status_control, _ = self._row(
+            box, "Connexion",
+            "Home Assistant détecte Scribob tout seul. Sinon, ajoutez l'intégration "
+            "« Wyoming Protocol » avec l'hôte et le port ci-dessous.", stacked=True)
+        line, self._wyoming_dot, self._wyoming_text = self._status_line(status_control)
+        line.pack(fill="x")
+        self._switch_row(
+            box, "wyoming_zeroconf", "Découverte automatique",
+            "Annonce Scribob sur le réseau local (mDNS) pour que Home Assistant le "
+            "propose de lui-même.")
+        port_control, _ = self._row(
+            box, "Port", f"{DEFAULT_PORT} par défaut. Le pare-feu Windows peut demander "
+                         "d'autoriser Scribob au premier démarrage du serveur.")
+        self._port = tk.StringVar(master=self.frame,
+                                  value=str(config.get("wyoming_port") or DEFAULT_PORT))
+        port_entry = ttk.Entry(port_control, textvariable=self._port, width=7,
+                               justify="center")
+        port_entry.pack()
+        port_entry.bind("<FocusOut>", lambda e: self._flush_port(), add="+")
+        port_entry.bind("<Return>", lambda e: self._flush_port())
+
         # Pendant la dictée
         box = self._section("feedback", "Pendant la dictée")
         self._switch_row(box, "overlay", "Indicateur à l'écran",
@@ -365,6 +430,28 @@ class SettingsPage:
     def _on_preset(self, label):
         key = next(k for k, text in PRESET_LABELS.items() if text == label)
         self._save({"postprocess_preset": key})
+
+    def _on_voice(self, label):
+        voice = next(v for v in VOICES if v.label == label)
+        self._voice_download_error = None
+        self._save({"tts_voice": voice.id}, "Voix enregistrée")
+        self._refresh_voice_status()
+
+    def _on_speed(self, label):
+        speed = next(value for value, text in SPEEDS if text == label)
+        self._save({"tts_speed": speed})
+
+    def _flush_port(self):
+        current = int(self.app.config.get("wyoming_port") or DEFAULT_PORT)
+        raw = self._port.get().strip()
+        port = int(raw) if raw.isdigit() else 0
+        if not 1024 <= port <= 65535:
+            self._port.set(str(current))
+            if raw != str(current):
+                self.panel.flash("Port invalide : choisissez entre 1024 et 65535", error=True)
+            return
+        if port != current:
+            self._save({"wyoming_port": port}, "Port enregistré")
 
     def _schedule_prompt_save(self):
         if self._prompt_job is not None:
@@ -500,6 +587,131 @@ class SettingsPage:
             self._download_row.pack(fill="x", pady=(self.theme.px(8), 0))
         self._ai_dot.configure(fg=color)
         self._ai_text.configure(text=text)
+
+    def _refresh_voice_status(self):
+        if self._voice_downloading:
+            return
+        c, px = self.theme.c, self.theme.px
+        synthesizer = self.app.synthesizer
+        voice = synthesizer.voice
+        if synthesizer.is_voice_available():
+            if synthesizer.is_loaded():
+                color, text = c["success"], "Prête · chargée en mémoire"
+            else:
+                color, text = c["success"], "Prête · chargée à la première lecture"
+            self._voice_download_row.pack_forget()
+        else:
+            if self._voice_download_error:
+                color = c["danger_text"]
+                text = f"Échec du téléchargement : {self._voice_download_error}"
+            else:
+                color, text = c["text_faint"], "Non téléchargée : nécessaire pour la lecture."
+            self._voice_download_button.configure(
+                text=f"Télécharger la voix (≈ {voice.size_mb} Mo)")
+            self._voice_download_row.pack(fill="x", pady=(px(8), 0))
+        self._voice_dot.configure(fg=color)
+        self._voice_text.configure(text=text)
+        self._sample_button.configure(
+            text="Arrêter" if synthesizer.is_speaking else "Écouter")
+
+    def _download_voice(self):
+        if self._voice_downloading:
+            return
+        c, px = self.theme.c, self.theme.px
+        self._voice_downloading = True
+        self._voice_download_button.state(["disabled"])
+        self._voice_progress.configure(value=0)
+        self._voice_progress.pack(fill="x", pady=(px(8), 0))
+        self._voice_dot.configure(fg=c["accent"])
+        self._voice_text.configure(text="Téléchargement…")
+        synthesizer = self.app.synthesizer
+        voice = synthesizer.voice
+        run = self.panel.tkroot.run
+
+        def on_progress(done, total):
+            run(lambda: self._show_voice_progress(done, total))
+
+        def worker():
+            try:
+                synthesizer.download(voice, progress_callback=on_progress)
+                run(lambda: self._voice_download_finished(None))
+            except Exception as exc:
+                log.exception("Téléchargement de la voix impossible: %s", exc)
+                message = str(exc)
+                run(lambda: self._voice_download_finished(message))
+
+        threading.Thread(target=worker, daemon=True, name="VoiceDownload").start()
+
+    def _show_voice_progress(self, done, total):
+        try:
+            if total:
+                percent = done * 100 // total
+                self._voice_progress.configure(value=percent)
+                self._voice_text.configure(
+                    text=f"Téléchargement… {percent} % "
+                         f"({done // (1024 * 1024)} / {total // (1024 * 1024)} Mo)")
+            else:
+                self._voice_text.configure(text=f"Téléchargement… {done // (1024 * 1024)} Mo")
+        except tk.TclError:
+            pass
+
+    def _voice_download_finished(self, error):
+        self._voice_downloading = False
+        self._voice_download_error = error
+        try:
+            self._voice_progress.pack_forget()
+            self._voice_download_button.state(["!disabled"])
+            if not error:
+                self.panel.flash("Voix téléchargée")
+            self._refresh_voice_status()
+        except tk.TclError:
+            pass
+
+    def _toggle_sample(self):
+        if self.app.synthesizer.is_speaking:
+            self.app.stop_speaking()
+            self._sample_button.configure(text="Écouter")
+            return
+        run = self.panel.tkroot.run
+
+        def done(error):
+            run(lambda: self._sample_done(error))
+
+        if not self.app.speak(SAMPLE_TEXT, on_done=done):
+            self.panel.flash("Téléchargez d'abord la voix", error=True)
+            return
+        self._sample_button.configure(text="Arrêter")
+
+    def _sample_done(self, error):
+        try:
+            if not self.app.synthesizer.is_speaking:
+                self._sample_button.configure(text="Écouter")
+        except tk.TclError:
+            return
+        if error:
+            self.panel.flash("Lecture impossible (voir Scribob.log)", error=True)
+
+    def _refresh_wyoming_status(self):
+        c = self.theme.c
+        wyoming = self.app.wyoming
+        if not wyoming.enabled:
+            color, text = c["text_faint"], "Serveur désactivé"
+        elif wyoming.error:
+            color, text = c["danger_text"], f"Démarrage impossible : {wyoming.error}"
+        elif not wyoming.running:
+            color, text = c["warning"], "Démarrage…"
+        else:
+            color = c["success"]
+            text = f"Actif · hôte {self._ip or local_ip()}, port {wyoming.port}"
+            if wyoming.last_request:
+                kind, when = wyoming.last_request
+                label = "reconnaissance" if kind == STT else "synthèse"
+                text += f" · dernière requête : {label} à {when:%H:%M}"
+            if not self.app.synthesizer.is_voice_available():
+                text += (" · synthèse vocale indisponible tant qu'aucune voix n'est "
+                         "téléchargée")
+        self._wyoming_dot.configure(fg=color)
+        self._wyoming_text.configure(text=text)
 
     def _download(self):
         if self._downloading:

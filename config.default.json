@@ -19,5 +19,10 @@
   "overlay": true,
   "postprocess_enabled": false,
   "postprocess_preset": "resume",
-  "postprocess_model": "qwen2.5-3b-instruct-q4_k_m.gguf"
+  "postprocess_model": "qwen2.5-3b-instruct-q4_k_m.gguf",
+  "tts_voice": "fr_FR-siwis-medium",
+  "tts_speed": 1.0,
+  "wyoming_enabled": false,
+  "wyoming_port": 10300,
+  "wyoming_zeroconf": true
 }

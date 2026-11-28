@@ -76,6 +76,9 @@ Set-Content -Path version_generated.py -Value "VERSION = `"$version`"" -Encoding
   --collect-all nvidia.cudnn `
   --collect-all nvidia.cuda_nvrtc `
   --collect-all llama_cpp `
+  --collect-all piper `
+  --collect-all wyoming `
+  --collect-all zeroconf `
   main.py
 
 Remove-Item -Force version_generated.py -ErrorAction SilentlyContinue
@@ -94,5 +97,5 @@ Write-Host "Executable : dist\Scribob\Scribob.exe"
 Write-Host "Config     : dist\Scribob\config.default.json (config.json cree au 1er lancement)"
 Write-Host ""
 Write-Host "Le runtime CUDA est EXTERNE a l'EXE."
-Write-Host "Les modeles (Whisper, LLM de post-traitement) sont dans dist\Scribob\models."
+Write-Host "Les modeles (Whisper, LLM de post-traitement, voix Piper) sont dans dist\Scribob\models."
 Write-Host "============================================="

@@ -46,6 +46,7 @@ class HistoryPage:
         self.frame = tk.Frame(parent, bg=c["bg"])
         self._entries = []
         self._detail_entry = None
+        self._speaking = None  # (button, token) of the reading in progress
         self.detail_view = None
         self.list_view = tk.Frame(self.frame, bg=c["bg"])
         self.list_view.pack(fill="both", expand=True)
@@ -249,6 +250,9 @@ class HistoryPage:
                  bg=surface).pack(side="left")
         ttk.Button(head, text="Copier", style="Card.TButton",
                    command=lambda: self._copy_text(text)).pack(side="right")
+        listen = ttk.Button(head, text="Écouter", style="Card.TButton")
+        listen.configure(command=lambda: self._listen(text, listen))
+        listen.pack(side="right")
         body = ReadOnlyText(box, theme, bg=surface)
         body.pack(fill="x", padx=px(12), pady=(0, px(12)))
         body.set_text(text, self.panel.content_width - 2 * px(12) - 2)
@@ -257,6 +261,39 @@ class HistoryPage:
     def _copy_text(self, text):
         self.app.copy_to_clipboard(text)
         self.panel.flash("Copié dans le presse-papiers")
+
+    def _listen(self, text, button):
+        """Read a text aloud; a second click on the same button stops it."""
+        current = self._speaking
+        if current is not None and current[0] is button and self.app.synthesizer.is_speaking:
+            self.app.stop_speaking()
+            return
+
+        token = object()  # identifies this reading among quick successive clicks
+
+        def done(error):
+            self.panel.tkroot.run(lambda: finished(error))
+
+        def finished(error):
+            latest = self._speaking
+            if latest is not None and latest[1] is token:
+                self._speaking = None
+            elif latest is not None and latest[0] is button:
+                return  # a newer reading from this same button is under way
+            try:
+                button.configure(text="Écouter")
+            except tk.TclError:
+                pass  # the detail view was closed meanwhile
+            if error:
+                self.panel.flash("Lecture impossible (voir Scribob.log)", error=True)
+
+        if not self.app.speak(text, on_done=done):
+            self.panel.open_settings("tts")
+            self.panel.flash("Téléchargez une voix pour la lecture à voix haute",
+                             error=True)
+            return
+        self._speaking = (button, token)
+        button.configure(text="Arrêter")
 
     def _reprocess_block(self, parent, source):
         theme = self.theme

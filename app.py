@@ -17,10 +17,12 @@ from overlay import Overlay
 from panel import Panel
 from paths import config_path
 from postprocessor import PostProcessor
+from synthesizer import Synthesizer
 from tray import Tray
 from transcriber import Transcriber
 from ui import TkRoot
 from vocabulary import apply_aliases, hotwords
+from wyoming_server import WyomingService
 
 
 class Scribob:
@@ -34,6 +36,8 @@ class Scribob:
         self.recorder = Recorder(self.config, level_callback=self.overlay.set_level)
         self.transcriber = Transcriber(self.config)
         self.postprocessor = PostProcessor(self.config)
+        self.synthesizer = Synthesizer(self.config)
+        self.wyoming = WyomingService(self)
         self.tkroot = TkRoot()
         self.panel = Panel(self, self.tkroot)
 
@@ -64,6 +68,7 @@ class Scribob:
         keyboard.hook(self._keyboard_event, suppress=False)
         self._set_state(status.READY)
         self.panel.prepare()
+        self.wyoming.apply(self.config)
 
         try:
             self.tray.run()
@@ -203,18 +208,13 @@ class Scribob:
                 log.info("Audio trop court")
                 return
 
-            text = self.transcriber.transcribe(
+            text = self.recognize(
                 audio,
                 language=self.config.get("language", "fr"),
                 initial_prompt=self.config.get("initial_prompt"),
-                hotwords=hotwords(self.config.get("vocabulary")),
             )
 
             if text:
-                corrected = apply_aliases(text, self.config.get("vocabulary"))
-                if corrected != text:
-                    log.info("Transcription Whisper avant alias : %s", text)
-                    text = corrected
                 print(f"→ {text}")
                 log.info("Transcription : %s", text)
                 raw_text = text
@@ -250,6 +250,26 @@ class Scribob:
             with self._lock:
                 self._stopping = False
             self._set_state(status.READY if self._enabled else status.DISABLED)
+
+    def recognize(self, audio, language=None, initial_prompt=None, extra_hotwords=None):
+        """Whisper transcription with the custom vocabulary applied.
+
+        Shared by dictation and by Home Assistant's requests (which may bring
+        their own names to bias the decoding towards, e.g. its rooms).
+        """
+        vocabulary = self.config.get("vocabulary")
+        words = [hotwords(vocabulary) or ""]
+        words += [name.strip() for name in extra_hotwords or [] if name and name.strip()]
+        text = self.transcriber.transcribe(
+            audio,
+            language=language,
+            initial_prompt=initial_prompt,
+            hotwords=" ".join(w for w in words if w) or None,
+        )
+        corrected = apply_aliases(text, vocabulary)
+        if corrected != text:
+            log.info("Transcription Whisper avant alias : %s", text)
+        return corrected
 
     def _enforce_timeout(self):
         with self._lock:
@@ -290,6 +310,16 @@ class Scribob:
     def toggle_panel(self):
         self.panel.toggle()
 
+    def speak(self, text, on_done=None):
+        """Read `text` aloud with the chosen voice. False if it isn't downloaded."""
+        if not self.synthesizer.is_voice_available():
+            return False
+        self.synthesizer.speak(text, on_done=on_done)
+        return True
+
+    def stop_speaking(self):
+        self.synthesizer.stop()
+
     def copy_to_clipboard(self, text):
         try:
             pyperclip.copy(text)
@@ -326,6 +356,7 @@ class Scribob:
                 time.sleep(0.2)
             self.transcriber.unload()
             self.postprocessor.unload()
+            self.synthesizer.unload()
 
         threading.Thread(target=worker, daemon=True, name="Unload").start()
 
@@ -369,8 +400,10 @@ class Scribob:
         if not self.overlay.enabled:
             self.overlay.hide()
         self.postprocessor.config = new_config
+        self.synthesizer.config = new_config
         if self.transcriber.reconfigure(new_config):
             self._reload_whisper()
+        self.wyoming.apply(new_config)
         log.info("Configuration appliquée")
 
     def _reload_whisper(self):
@@ -400,6 +433,8 @@ class Scribob:
                 self._recording = False
             if active:
                 self.recorder.stop()
+            self.synthesizer.stop()
+            self.wyoming.shutdown()
         finally:
             self.overlay.destroy()
             self.tkroot.shutdown()
