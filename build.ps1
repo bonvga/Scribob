@@ -48,54 +48,32 @@ if ($cudaRoot) {
 
 Remove-Item -Recurse -Force build -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force dist -ErrorAction SilentlyContinue
-Remove-Item -Force Scribob.spec -ErrorAction SilentlyContinue
 
 # Bake the version number into a Python module so PyInstaller compiles it
 # into the app instead of shipping it as a loose, editable VERSION file.
 $version = (Get-Content VERSION -Raw).Trim()
 Set-Content -Path version_generated.py -Value "VERSION = `"$version`"" -Encoding utf8
 
-# IMPORTANT:
-# --onedir keeps the executable small and puts supporting files/DLLs beside it.
-# This avoids embedding ~1.4 GB of CUDA libraries inside the EXE.
-& $Python -m PyInstaller `
-  --noconfirm `
-  --clean `
-  --onedir `
-  --windowed `
-  --name Scribob `
-  --icon icon.ico `
-  --runtime-hook runtime_hook_cuda.py `
-  --collect-all faster_whisper `
-  --collect-all ctranslate2 `
-  --collect-all tokenizers `
-  --collect-all sounddevice `
-  --collect-all pystray `
-  --collect-all PIL `
-  --collect-all nvidia.cublas `
-  --collect-all nvidia.cudnn `
-  --collect-all nvidia.cuda_nvrtc `
-  --collect-all llama_cpp `
-  --collect-all piper `
-  --collect-all wyoming `
-  --collect-all zeroconf `
-  main.py
+# Everything about what gets bundled (and what is left out) lives in
+# Scribob.spec. It is an --onedir build: the CUDA libraries (~2 GB) sit in
+# _internal\ next to a small executable instead of being unpacked at each launch.
+try {
+    & $Python -m PyInstaller --noconfirm --clean Scribob.spec
+    if ($LASTEXITCODE -ne 0) { throw "PyInstaller a echoue (code $LASTEXITCODE)." }
+} finally {
+    Remove-Item -Force version_generated.py -ErrorAction SilentlyContinue
+}
 
-Remove-Item -Force version_generated.py -ErrorAction SilentlyContinue
-
-# Only the defaults ship; config.json is created from them on first launch,
-# so personal settings from the dev folder never end up in a build.
-Copy-Item -Force config.default.json dist\Scribob\config.default.json
-Copy-Item -Force logo.png dist\Scribob\logo.png
-Copy-Item -Force icon_tk.ico dist\Scribob\icon_tk.ico
+$internal = "dist\Scribob\_internal"
+$files = (Get-ChildItem $internal -Recurse -File | Measure-Object).Count
+$sizeGb = [math]::Round((Get-ChildItem $internal -Recurse -File | Measure-Object Length -Sum).Sum / 1GB, 2)
 
 Write-Host ""
 Write-Host "============================================="
-Write-Host "Build portable termine."
+Write-Host "Build portable termine : $files fichiers, $sizeGb Go."
 Write-Host ""
-Write-Host "Executable : dist\Scribob\Scribob.exe"
-Write-Host "Config     : dist\Scribob\config.default.json (config.json cree au 1er lancement)"
+Write-Host "Executable : dist\Scribob\Scribob.exe (+ _internal\)"
 Write-Host ""
-Write-Host "Le runtime CUDA est EXTERNE a l'EXE."
-Write-Host "Les modeles (Whisper, LLM de post-traitement, voix Piper) sont dans dist\Scribob\models."
+Write-Host "Au 1er lancement, Scribob cree a cote de l'exe : config.json (reglages),"
+Write-Host "history.json, Scribob.log et models\ (Whisper, modele IA, voix Piper)."
 Write-Host "============================================="

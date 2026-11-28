@@ -143,11 +143,19 @@ Le résultat sera dans :
 
 ```text
 dist\Scribob\Scribob.exe
+dist\Scribob\_internal\
 ```
 
-Pour mettre à jour une installation existante, copier `Scribob.exe` et `_internal\` par-dessus, sans écraser `config.json`, `history.json` ni `models\`, pour conserver ses réglages, son historique et ses modèles.
+Le dossier ne contient que ces deux éléments. Les fichiers de l'utilisateur
+(`config.json`, `history.json`, `Scribob.log`, `models\`) sont créés à côté de
+l'exécutable au premier lancement.
 
-Le build est conçu pour embarquer les DLL CUDA nécessaires et appliquer un runtime hook avant le chargement de CTranslate2.
+Pour mettre à jour une installation existante, copier `Scribob.exe` et `_internal\` par-dessus, sans écraser `config.json`, `history.json` ni `models\`, pour conserver ses réglages, son historique et ses modèles. Les anciens `config.default.json`, `logo.png` et `icon_tk.ico` posés à côté de l'exécutable par les versions précédentes ne servent plus et peuvent être supprimés.
+
+Ce qui est embarqué est décrit dans `Scribob.spec` : les DLL CUDA nécessaires,
+un runtime hook appliqué avant le chargement de CTranslate2, et seulement les
+données utiles (ni sources Python, ni en-têtes C, ni données Tcl/Tk ou espeak-ng
+inutilisées).
 
 ## Important
 
@@ -171,9 +179,10 @@ est créé à côté de l'exécutable.
 `diagnose.bat` affiche les versions Python/CTranslate2, les DLL CUDA trouvées
 et les microphones détectés.
 
-Pour une installation portable, garder `Scribob.exe` et `config.default.json`
-dans le même dossier. Le premier lancement crée `config.json` (vos réglages,
-non versionné) à partir de `config.default.json`, et peut télécharger le modèle.
+Pour une installation portable, garder `Scribob.exe` et `_internal\` dans le
+même dossier. Le premier lancement crée `config.json` (vos réglages, non
+versionné) à partir des réglages par défaut embarqués (`config.default.json`),
+et peut télécharger le modèle.
 
 
 ## Pourquoi ce format ?
